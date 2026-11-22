@@ -39,6 +39,7 @@ export class OrdersController {
     const secret = process.env.CRON_SECRET;
     if (!secret) throw new ServiceUnavailableException('CRON_SECRET chưa được cấu hình.');
     if (req.headers.authorization !== `Bearer ${secret}`) throw new ForbiddenException();
+    const unconfirmed = await this.orders.cancelUnconfirmedOrders();
     const ids = await this.payos.expiredUnpaidOrderIds();
     let cancelled = 0;
     for (const id of ids) {
@@ -52,7 +53,7 @@ export class OrdersController {
         // A concurrent payment or order-state change makes this candidate ineligible.
       }
     }
-    return { cancelled };
+    return { cancelled, unconfirmedCancelled: unconfirmed.cancelled, cancellationEmailsSent: unconfirmed.emailsSent };
   }
 
   @Get('payment-support/:id/image')

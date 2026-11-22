@@ -112,9 +112,9 @@ export default function ProductReviews({ productId }) {
       <div className="row between" style={{ alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 21 }}>Đánh giá sản phẩm</h2>
-          <div className="small muted" style={{ marginTop: 5 }}>
-            {summary.averageRating != null && <><Star size={13} fill="#f59e0b" color="#f59e0b" /> {summary.averageRating.toFixed(1)} · </>}
-            {summary.reviewCount} đánh giá
+          <div className="small muted row" style={{ marginTop: 5, gap: 5, alignItems: "center" }}>
+            {summary.averageRating != null && <Star size={13} fill="#f59e0b" color="#f59e0b" aria-hidden="true" />}
+            <span>{summary.averageRating != null ? `${summary.averageRating.toFixed(1)} · ` : ""}{summary.reviewCount} đánh giá</span>
           </div>
         </div>
       </div>
@@ -164,7 +164,7 @@ export default function ProductReviews({ productId }) {
             <Send size={15} /> {busy ? "Đang gửi…" : "Gửi đánh giá"}
           </button>
         </form>
-      ) : <p className="small muted" style={{ margin: 0 }}>Chỉ có thể đánh giá sản phẩm sau khi đơn hàng của bạn được giao thành công.</p>) : (
+      ) : null) : (
         <p className="small muted" style={{ margin: 0 }}>Đăng nhập bằng tài khoản khách hàng đã mua và nhận sản phẩm để gửi đánh giá. <Link href={`/login?next=/products/${productId}`}>Đăng nhập</Link></p>
       )}
 
@@ -175,7 +175,9 @@ export default function ProductReviews({ productId }) {
               <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
                 <div className="row" style={{ gap: 8, alignItems: "center" }}>
                   <b>{review.name}</b>
-                  {review.verifiedPurchase && <span className="small muted row" style={{ gap: 3, alignItems: "center" }}><BadgeCheck size={14} color="var(--go)" /> Đã mua hàng</span>}
+                  {review.verifiedPurchase ? (
+                    <span className="small muted row" style={{ gap: 3, alignItems: "center" }}><BadgeCheck size={14} color="var(--go)" /> Đã mua hàng</span>
+                  ) : null}
                 </div>
                 <time className="small muted" dateTime={review.createdAt}>{formatDate(review.createdAt)}</time>
               </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { vnd } from "@/lib/format";
@@ -10,6 +11,7 @@ import { playSuccess } from "@/lib/audio-juice";
 import { ShoppingCart, Star, Sparkles } from "lucide-react";
 
 export default function ProductCard({ p }) {
+  const router = useRouter();
   const { actions } = useStore();
   const [added, setAdded] = useState(false);
   const off = p.oldPrice ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
@@ -21,6 +23,10 @@ export default function ProductCard({ p }) {
     playSuccess();
     setAdded(true);
     setTimeout(() => setAdded(false), 1400);
+  };
+
+  const handleBuyNow = () => {
+    router.push(`/checkout?buyNow=${p.id}&qty=1`);
   };
 
   return (
@@ -77,14 +83,23 @@ export default function ProductCard({ p }) {
             {p.oldPrice && <div className="strike">{vnd(p.oldPrice)}</div>}
             <div className="price">{vnd(p.price)}</div>
           </div>
-          <button
-            className={`btn sm btn-tactile ${added ? "btn-added is-celebrating" : ""}`}
-            disabled={!p.stock}
-            onClick={handleAddToCart}
-            aria-label={!p.stock ? "Hết hàng" : added ? "Đã thêm vào giỏ hàng" : "Thêm vào giỏ"}
-          >
-            <ShoppingCart size={14} aria-hidden="true" />
-          </button>
+          <div className="product-actions">
+            <button
+              className={`btn sm secondary btn-tactile product-cart-button ${added ? "btn-added is-celebrating" : ""}`}
+              disabled={!p.stock}
+              onClick={handleAddToCart}
+              aria-label={!p.stock ? "Hết hàng" : added ? "Đã thêm vào giỏ hàng" : "Thêm vào giỏ"}
+            >
+              <ShoppingCart size={14} aria-hidden="true" />
+            </button>
+            <button
+              className="btn sm product-buy-button"
+              disabled={!p.stock}
+              onClick={handleBuyNow}
+            >
+              Mua ngay
+            </button>
+          </div>
         </div>
       </div>
     </TiltCard>

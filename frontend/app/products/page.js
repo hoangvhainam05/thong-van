@@ -7,7 +7,7 @@ import { useCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
 import { Empty, Loading } from "@/components/ui";
 
-import { SlidersHorizontal, RotateCcw, ArrowDown, ArrowUp, BadgePercent, Check, ChevronDown, Flame } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, ArrowDown, ArrowUp, BadgePercent, Check, ChevronDown, Flame, Search } from "lucide-react";
 
 const PRICE = [
   ["all", "Mọi mức giá"],
@@ -24,8 +24,27 @@ const SORT_OPTIONS = [
   { value: "desc", label: "Giá cao đến thấp", hint: "Từ cao cấp đến phổ thông", Icon: ArrowDown },
 ];
 
+function normalizeSearchText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .trim();
+}
+
 function CheckboxSelect({ label, placeholder, options, values, onChange, open, setOpen, pickerRef }) {
+  const [search, setSearch] = useState("");
   const toggleValue = (value) => onChange(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  const normalizedSearch = search.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
+  const visibleOptions = normalizedSearch
+    ? options.filter((option) => option.label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().includes(normalizedSearch))
+    : options;
+
+  useEffect(() => {
+    if (!open) setSearch("");
+  }, [open]);
+
   return (
     <div className={`catalog-filter-select${open ? " is-open" : ""}`} ref={pickerRef}>
       <button
@@ -39,8 +58,18 @@ function CheckboxSelect({ label, placeholder, options, values, onChange, open, s
         <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open && (
-        <div className="catalog-filter-select-menu" aria-label={label}>
-          {options.map((option) => (
+        <div className="catalog-filter-select-menu catalog-filter-checkbox-menu" aria-label={label}>
+          <label className="catalog-filter-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={`Tìm ${label}…`}
+              aria-label={`Tìm ${label}`}
+            />
+          </label>
+          {visibleOptions.map((option) => (
             <label key={option.value} className="catalog-filter-option">
               <input
                 type="checkbox"
@@ -51,7 +80,7 @@ function CheckboxSelect({ label, placeholder, options, values, onChange, open, s
               {Number.isFinite(option.count) && <small>{option.count}</small>}
             </label>
           ))}
-          {!options.length && <p className="catalog-filter-no-options">Chưa có lựa chọn</p>}
+          {!visibleOptions.length && <p className="catalog-filter-no-options">Không tìm thấy {label} phù hợp</p>}
         </div>
       )}
     </div>
@@ -228,7 +257,10 @@ function Catalog() {
     if (!ready) return [];
     let l = state.products.filter((p) => p.active);
     if (categoryFilters.length) l = l.filter((p) => categoryFilters.includes(p.category));
-    if (q) l = l.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+    if (q) {
+      const normalizedQuery = normalizeSearchText(q);
+      l = l.filter((p) => normalizeSearchText(p.name).includes(normalizedQuery));
+    }
     if (brands.length) l = l.filter((p) => brands.includes(p.brand));
     if (price !== "all") {
       const [a, b] = price.split("-").map((x) => Number(x) * 1e6);

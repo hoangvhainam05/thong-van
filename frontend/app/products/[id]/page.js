@@ -356,7 +356,7 @@ export default function ProductDetail() {
         <div className="stack" style={{ gap: 20 }}>
           <div>
             <div className="small muted">
-              <b>{p.brand}</b> · Mã SP: {p.sku}
+              <b>{p.brand}</b>
             </div>
             <h1 style={{ fontSize: 28, marginTop: 6, lineHeight: 1.25 }}>{p.name}</h1>
             <div className="row" style={{ gap: 12, marginTop: 8, alignItems: "center" }}>
@@ -463,14 +463,7 @@ export default function ProductDetail() {
             </div>
           </div>
 
-          {state.settings.freeShippingDistanceKm != null && (
-            <p className="small muted">
-              {state.settings.freeShippingDistanceKm != null && Number.isFinite(Number(state.settings.freeShippingDistanceKm))
-                ? <>Miễn phí giao hàng với quãng đường thực tế đến {Number(state.settings.freeShippingDistanceKm).toLocaleString("vi-VN")} km. </>
-                : null}
-              Phí giao hàng được tính theo tuyến đường thực tế và tải trọng xe ở bước đặt hàng.
-            </p>
-          )}
+          <p className="small muted">Miễn phí giao hàng dưới 20 km</p>
         </div>
       </div>
 

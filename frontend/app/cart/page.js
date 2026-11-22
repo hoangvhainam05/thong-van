@@ -8,7 +8,7 @@ import { vnd } from "@/lib/format";
 import Art from "@/components/Art";
 import { Empty, Loading } from "@/components/ui";
 
-import { ArrowRight, Trash2, Truck, ShieldCheck, Wrench } from "lucide-react";
+import { ArrowRight, Trash2, AlertTriangle, Star } from "lucide-react";
 
 function CartProductImage({ product }) {
   const [failed, setFailed] = useState(false);
@@ -39,7 +39,6 @@ export default function CartPage() {
   const selectedLines = lines.filter((line) => selectedIdSet.has(String(line.productId)));
   const allSelected = lines.length > 0 && selectedLines.length === lines.length;
   const subtotal = selectedLines.reduce((s, l) => s + l.p.price * l.qty, 0);
-  const install = selectedLines.reduce((s, l) => s + l.p.install * l.qty, 0);
 
   if (!lines.length)
     return <div className="panel"><Empty title="Giỏ hàng đang trống" action={<Link href="/products" className="btn">Chọn sản phẩm</Link>}>Thêm sản phẩm để đặt hàng và chọn khung giờ giao.</Empty></div>;
@@ -90,7 +89,18 @@ export default function CartPage() {
               </Link>
               <div className="cart-item-info">
                 <Link href={`/products/${l.p.id}`} className="strong cart-item-title">{l.p.name}</Link>
-                <span className="small muted">{l.p.install ? `Lắp đặt ~${l.p.install} phút/sản phẩm` : "Không cần lắp đặt"}</span>
+                <div className="cart-item-product-meta">
+                  <span className="rating-pill cart-item-rating" title={`${Number(l.p.rating || 0).toFixed(1)} sao`}>
+                    <Star size={12} fill="#f59e0b" color="#f59e0b" aria-hidden="true" />
+                    {Number(l.p.rating || 0).toFixed(1)}
+                  </span>
+                  {l.p.description && <span className="cart-item-description" title={l.p.description}>{l.p.description}</span>}
+                </div>
+                {Number(l.p.stock) > 0 && Number(l.p.stock) <= 5 && (
+                  <span className="cart-low-stock-label" role="status">
+                    <AlertTriangle size={13} aria-hidden="true" /> Sắp hết, còn {l.p.stock} sản phẩm
+                  </span>
+                )}
                 <div className="cart-item-bottom">
                   <div className="row" style={{ gap: 8, alignItems: "center" }}>
                     <div className="seg">
@@ -126,7 +136,15 @@ export default function CartPage() {
                       <span className="hide-xs">Xoá</span>
                     </button>
                   </div>
-                  <div className="price cart-item-price">{vnd(l.p.price * l.qty)}</div>
+                  <div className="cart-item-price-stack">
+                    {l.p.oldPrice > l.p.price && (
+                      <div className="cart-item-old-price-row">
+                        <span className="cart-item-discount-label">−{Math.round((1 - l.p.price / l.p.oldPrice) * 100)}%</span>
+                        <span className="cart-item-old-price">{vnd(l.p.oldPrice * l.qty)}</span>
+                      </div>
+                    )}
+                    <div className="price cart-item-price">{vnd(l.p.price * l.qty)}</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -137,14 +155,6 @@ export default function CartPage() {
           <div className="stack-sm small">
             <div className="row between"><span className="muted">Sản phẩm đã chọn</span><b>{selectedLines.length}</b></div>
             <div className="row between"><span className="muted">Tạm tính hàng</span><b>{vnd(subtotal)}</b></div>
-            {install > 0 && (
-              <div className="row between">
-                <span className="muted row" style={{ gap: 4, alignItems: "center" }}>
-                  <Wrench size={14} color="var(--signal)" /> Thời gian lắp đặt ước tính
-                </span>
-                <b>~{install} phút</b>
-              </div>
-            )}
           </div>
           <div className="divider" />
           <div className="row between">

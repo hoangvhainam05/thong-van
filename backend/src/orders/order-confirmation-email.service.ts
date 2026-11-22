@@ -144,6 +144,48 @@ export class OrderConfirmationEmailService {
     return 'sent';
   }
 
+  async sendUnconfirmedCancellation(order: Order, reason: string): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const hotline = '1900 0000';
+    const name = order.customer?.name || order.recipientName || 'Quý khách';
+    const text = [
+      `Xin chào ${name},`,
+      `Đơn hàng ${code} đã được hệ thống tự động huỷ vì cửa hàng chưa xác nhận đơn trong vòng 48 giờ kể từ khi đặt hàng.`,
+      `Lý do: ${reason}`,
+      'Nếu bạn vẫn có nhu cầu mua sản phẩm, vui lòng đặt lại đơn hoặc liên hệ cửa hàng để được hỗ trợ ngay.',
+      `Hotline hỗ trợ: ${hotline}`,
+      '',
+      'Thông Vân cảm ơn bạn đã thông cảm và mong sớm được phục vụ.',
+    ].join('\n');
+    const safe = (value: string) => escapeHtml(value);
+    const html = `<!doctype html><html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+      <div style="max-width:640px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:16px">
+        <h1 style="margin:0 0 16px;color:#1d4f91;font-size:24px">Thông báo huỷ đơn hàng</h1>
+        <p>Xin chào ${safe(name)},</p>
+        <p>Đơn hàng <b>${safe(code)}</b> đã được hệ thống tự động huỷ vì cửa hàng chưa xác nhận đơn trong vòng <b>48 giờ</b> kể từ khi đặt hàng.</p>
+        <p><b>Lý do:</b> ${safe(reason)}</p>
+        <p>Nếu bạn vẫn có nhu cầu mua sản phẩm, vui lòng đặt lại đơn hoặc liên hệ cửa hàng để được hỗ trợ ngay.</p>
+        <p><b>Hotline hỗ trợ: ${hotline}</b></p>
+        <p style="color:#64748b">Thông Vân cảm ơn bạn đã thông cảm và mong sớm được phục vụ.</p>
+      </div></body></html>`;
+
+    const transporter = createTransport({
+      service: 'gmail', auth: { user, pass }, connectionTimeout: 8000,
+      greetingTimeout: 8000, socketTimeout: 12000,
+    });
+    await transporter.sendMail({
+      from: `Thông Vân <${user}>`, to,
+      subject: `Thông báo huỷ đơn hàng ${code} · Thông Vân`, text, html,
+    });
+    return 'sent';
+  }
+
   private trackingUrl(code: string) {
     const configured = process.env.PUBLIC_APP_URL
       || process.env.FRONTEND_URL

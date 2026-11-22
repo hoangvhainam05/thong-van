@@ -74,13 +74,18 @@ function rankProductName(product, query) {
   return bestDistance <= allowedDistance ? 500 - bestDistance * 50 - name.length * 0.01 : -1;
 }
 
-function CategoryBar() {
+function CategoryBar({ hidden }) {
   const { categories } = useCategories();
   const params = useSearchParams();
   const pathname = usePathname();
   const current = pathname === "/products" ? params.get("cat") : null;
   return (
-    <nav className="shop-cats" aria-label="Danh mục sản phẩm">
+    <nav
+      className={`shop-cats${hidden ? " is-hidden" : ""}`}
+      aria-label="Danh mục sản phẩm"
+      aria-hidden={hidden}
+      inert={hidden}
+    >
       <div className="shop-cats-inner">
         <Link
           href="/products"
@@ -478,6 +483,7 @@ export default function ShopShell({ children }) {
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const [categoriesHidden, setCategoriesHidden] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const inputRef = useRef(null);
   const searchRef = useRef(null);
@@ -493,6 +499,31 @@ export default function ShopShell({ children }) {
       .slice(0, 10)
       .map(({ product }) => product);
   }, [q, state?.products]);
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY;
+    let directionDistance = 0;
+    let lastDirection = 0;
+    const handleScroll = () => {
+      const currentScrollY = Math.max(window.scrollY, 0);
+      const scrollDelta = currentScrollY - lastScrollY;
+      if (currentScrollY < 80) {
+        setCategoriesHidden(false);
+        directionDistance = 0;
+        lastDirection = 0;
+      } else if (scrollDelta !== 0) {
+        const direction = Math.sign(scrollDelta);
+        directionDistance = direction === lastDirection ? directionDistance + scrollDelta : scrollDelta;
+        lastDirection = direction;
+        if (directionDistance >= 8) setCategoriesHidden(true);
+        if (directionDistance <= -8) setCategoriesHidden(false);
+      }
+      lastScrollY = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -547,10 +578,9 @@ export default function ShopShell({ children }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!q.trim()) return;
-              const selected = suggestions[activeSearchIndex];
               setSearchOpen(false);
-              if (selected) router.push(`/products/${selected.id}`);
-              else router.push(`/products?q=${encodeURIComponent(q.trim())}`);
+              setActiveSearchIndex(-1);
+              router.push(`/products?q=${encodeURIComponent(q.trim())}`);
             }}
           >
             <Search size={16} className="search-icon" aria-hidden="true" />
@@ -672,7 +702,7 @@ export default function ShopShell({ children }) {
         </header>
 
         <Suspense fallback={null}>
-          <CategoryBar />
+          <CategoryBar hidden={categoriesHidden} />
         </Suspense>
       </div>
 

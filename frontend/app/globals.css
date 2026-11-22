@@ -2984,6 +2984,27 @@ table.table {
   gap: 6px;
 }
 
+.cart-item-product-meta {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cart-item-rating { flex: none; }
+
+.cart-item-description {
+  min-width: 0;
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .cart-item-title {
   font-size: 14px;
   line-height: 1.4;
@@ -3004,6 +3025,52 @@ table.table {
   font-weight: 800;
   color: var(--road-deep);
   white-space: nowrap;
+}
+
+.cart-item-price-stack {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  flex: none;
+}
+
+.cart-item-old-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.cart-item-old-price {
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+
+.cart-item-discount-label {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #fee2e2;
+  color: #b42318;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cart-low-stock-label {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid #fed7aa;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #b54708;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 @media (max-width: 480px) {
@@ -3078,7 +3145,7 @@ table.table {
     gap: 6px;
   }
   .product-card .foot .price {
-    font-size: 14.5px;
+    font-size: 16px;
   }
   .product-card .foot .strike {
     font-size: 11.5px;
@@ -3089,6 +3156,19 @@ table.table {
     padding: 6px 8px;
     font-size: 12px;
     min-height: 32px;
+  }
+  .product-card .product-actions {
+    display: grid;
+    grid-template-columns: 40px auto;
+    gap: 6px;
+    width: auto;
+    align-self: flex-start;
+  }
+  .product-card .product-actions .btn {
+    width: auto;
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 8px;
   }
 }
 

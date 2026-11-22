@@ -54,7 +54,7 @@ export default function HomePage() {
               className="btn lg secondary btn-tactile"
             >
               <Truck size={17} />
-              <span>Tra cứu lộ trình</span>
+              <span>Tra cứu đơn hàng</span>
             </Link>
           </div>
 

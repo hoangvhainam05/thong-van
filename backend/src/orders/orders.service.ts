@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, FindOptionsRelations, IsNull, Repository } from 'typeorm';
+import { DataSource, FindOptionsRelations, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { Customer, CustomerAddress, DeliveryRoute, DeliveryStop, Order, OrderHistoryEvent, OrderHistoryEventType, OrderItem, OrderStatus, PaymentStatus, Product, RouteStatus, SystemSetting, Warehouse } from '../database/entities';
 import { CreateOrderDto, DeliveryType, LocationUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { ShippingQuoteService } from './shipping-quote.service';
@@ -26,6 +26,8 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
   [OrderStatus.FAILED]: [OrderStatus.CANCELLED],
   [OrderStatus.CANCELLED]: [],
 };
+
+const UNCONFIRMED_ORDER_CANCELLATION_REASON = 'Tự động huỷ sau 48 giờ vì cửa hàng chưa xác nhận đơn hàng. Nếu bạn vẫn có nhu cầu mua hàng, vui lòng đặt lại đơn hoặc liên hệ hotline 1900 0000 để được hỗ trợ ngay.';
 
 @Injectable()
 export class OrdersService {
@@ -265,6 +267,44 @@ export class OrdersService {
     const rows = await this.orders.find({ where, relations: ORDER_RELATIONS, order: { id: 'DESC' } });
     const instructions = await this.getPaymentInstructions();
     return rows.map((order) => this.toOutSync(order, instructions));
+  }
+
+  async cancelUnconfirmedOrders() {
+    const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    const candidates = await this.orders.find({
+      where: { status: OrderStatus.PENDING, createdAt: LessThanOrEqual(cutoff) },
+      select: { id: true },
+      order: { createdAt: 'ASC' },
+    });
+    let cancelled = 0;
+    let emailsSent = 0;
+    for (const candidate of candidates) {
+      try {
+        await this.updateStatus(candidate.id, {
+          status: OrderStatus.CANCELLED,
+          reason: UNCONFIRMED_ORDER_CANCELLATION_REASON,
+        }, 'SYSTEM');
+        cancelled += 1;
+
+        if (this.orderConfirmationEmail) {
+          try {
+            const order = await this.findOne(candidate.id);
+            const result = await this.orderConfirmationEmail.sendUnconfirmedCancellation(
+              order,
+              UNCONFIRMED_ORDER_CANCELLATION_REASON,
+            );
+            if (result === 'sent') emailsSent += 1;
+            else console.warn(`Order cancellation email skipped for ${order.code}: ${result}`);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'unknown error';
+            console.error(`Order cancellation email failed for order ${candidate.id}: ${message}`);
+          }
+        }
+      } catch {
+        // A concurrent confirmation or paid order makes this candidate ineligible.
+      }
+    }
+    return { cancelled, emailsSent };
   }
 
   async updateStatus(id: number, body: StatusUpdateDto, actor = 'STAFF') {
