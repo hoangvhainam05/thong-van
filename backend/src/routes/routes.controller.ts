@@ -17,11 +17,12 @@ import { DeliveryProofService } from './delivery-proof.service';
 import { AuthGuard, AuthRequest, RequirePermission } from '../auth/auth.guard';
 import { DraftRouteUpdateDto, OptimizeRequestDto, RescheduleDto, StopCompleteDto } from './route.dto';
 import { RoutesService } from './routes.service';
+import { PayosService } from '../orders/payos.service';
 
 @Controller('api')
 @UseGuards(AuthGuard)
 export class RoutesController {
-  constructor(private readonly routes: RoutesService, private readonly proof: DeliveryProofService) {}
+  constructor(private readonly routes: RoutesService, private readonly proof: DeliveryProofService, private readonly payos: PayosService) {}
 
   @Get('driver/routes')
   @RequirePermission('delivery.app')
@@ -52,6 +53,18 @@ export class RoutesController {
   @RequirePermission('delivery.app')
   driverProofUrl(@Param('stopId', ParseIntPipe) id: number, @Req() req: AuthRequest) {
     return this.proof.downloadUrl(id, req.user.driverId);
+  }
+
+  @Post('driver/stops/:stopId/payos')
+  @RequirePermission('delivery.update')
+  driverPayos(@Param('stopId', ParseIntPipe) id: number, @Req() req: AuthRequest) {
+    return this.payos.driverCheckout(id, req.user.driverId);
+  }
+
+  @Post('driver/stops/:stopId/payos/cancel')
+  @RequirePermission('delivery.update')
+  driverCancelPayos(@Param('stopId', ParseIntPipe) id: number, @Req() req: AuthRequest) {
+    return this.payos.driverCancelCheckout(id, req.user.driverId);
   }
 
   @Post('driver/stops/:stopId/complete')

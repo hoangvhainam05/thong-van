@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Field, Modal, Tabs } from "@/components/ui";
+import { Field, Modal, Tabs, Notice } from "@/components/ui";
 
 function Fleet() {
   const [tab, setTab] = useState("drivers");
@@ -41,7 +41,7 @@ function Fleet() {
         ? [edit.driverId1, edit.driverId2].filter(Boolean).map(Number)
         : undefined;
       const body = kind === "driver"
-        ? { name: edit.name.trim(), phone: edit.phone.trim(), active: edit.active }
+        ? { name: edit.name.trim(), phone: edit.phone.trim(), ...(edit.id ? {} : { password: edit.password }), active: edit.active }
         : {
             plate: edit.plate.trim(),
             capacity_m3: Number(edit.capacity_m3),
@@ -75,9 +75,18 @@ function Fleet() {
 
   return <>
     <PageHead title="Tài xế và xe" sub="Năng lực vận chuyển được dùng trực tiếp trong tối ưu tuyến.">
-      <button className="btn" disabled={!token} onClick={() => setEdit(tab === "drivers" ? { kind: "driver", name: "", phone: "", active: true } : { kind: "vehicle", plate: "", capacity_m3: 3.5, capacity_kg: 800, active: true, driverId1: "", driverId2: "" })}>{tab === "drivers" ? "Thêm tài xế" : "Thêm xe"}</button>
+      <button className="btn" disabled={!token} onClick={() => setEdit(tab === "drivers" ? { kind: "driver", name: "", phone: "", password: "", active: true } : { kind: "vehicle", plate: "", capacity_m3: 3.5, capacity_kg: 800, active: true, driverId1: "", driverId2: "" })}>{tab === "drivers" ? "Thêm tài xế" : "Thêm xe"}</button>
     </PageHead>
-    {error && <div className="notice bad" style={{ marginBottom: 14 }}>{error}</div>}
+    {error && (
+      <Notice
+        tone="bad"
+        autoDismiss={3000}
+        onDismiss={() => setError("")}
+        style={{ marginBottom: 14 }}
+      >
+        {error}
+      </Notice>
+    )}
     <section className="panel">
       <div style={{ padding: "0 12px" }}><Tabs value={tab} onChange={setTab} items={[{ value: "drivers", label: "Tài xế", count: drivers.length }, { value: "vehicles", label: "Xe", count: vehicles.length }]} /></div>
       <div className="table-wrap"><table className="table">
@@ -109,7 +118,8 @@ function Fleet() {
       <div className="form-grid">
         {edit.kind === "driver" ? <>
           <Field label="Họ tên" full><input className="input" value={edit.name} onChange={(event) => setEdit({ ...edit, name: event.target.value })} /></Field>
-          <Field label="Số điện thoại" full><input className="input" value={edit.phone} onChange={(event) => setEdit({ ...edit, phone: event.target.value })} /></Field>
+          <Field label="Số điện thoại" hint="Dùng số này để đăng nhập tài khoản nhân viên giao hàng" full><input className="input" type="tel" value={edit.phone} onChange={(event) => setEdit({ ...edit, phone: event.target.value })} /></Field>
+          {!edit.id && <Field label="Mật khẩu ban đầu" hint="Ít nhất 8 ký tự" full><input className="input" type="password" minLength={8} maxLength={128} autoComplete="new-password" value={edit.password} onChange={(event) => setEdit({ ...edit, password: event.target.value })} /></Field>}
         </> : <>
           <Field label="Biển số" full><input className="input" value={edit.plate} onChange={(event) => setEdit({ ...edit, plate: event.target.value })} /></Field>
           <Field label="Thể tích thùng (m³)"><input className="input" type="number" min="0.01" step="0.01" value={edit.capacity_m3} onChange={(event) => setEdit({ ...edit, capacity_m3: event.target.value })} /></Field>

@@ -8,6 +8,9 @@ export class CreateDriverDto {
   @IsString() @Matches(/^0\d{9,10}$/)
   phone!: string;
 
+  @IsString() @MinLength(8) @MaxLength(128)
+  password!: string;
+
   @IsOptional() @IsBoolean()
   active?: boolean;
 }

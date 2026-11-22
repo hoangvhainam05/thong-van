@@ -103,6 +103,110 @@ export class PayosService {
     });
   }
 
+  async driverCheckout(stopId: number, driverId: number | null) {
+    if (!driverId) throw new NotFoundException('Tài khoản chưa liên kết với hồ sơ tài xế.');
+    if (!this.available()) throw new ServiceUnavailableException('PayOS chưa được cấu hình.');
+    const order = await this.db.transaction(async manager => {
+      const [row] = await manager.query(
+        `SELECT o.id,o.code,o.total,o.payment_method,o.payment_status,o.payos_order_code,o.payos_link_id,o.payos_account_name,o.payos_qr_code,o.payos_checkout_url,o.payos_expires_at
+         FROM delivery_stop s JOIN route r ON r.id=s.route_id JOIN orders o ON o.id=s.order_id
+         WHERE s.id=? AND r.driver_id=? AND r.status='IN_PROGRESS' AND s.actual_arrival IS NOT NULL AND s.completed_at IS NULL
+         FOR UPDATE`,
+        [stopId, driverId],
+      );
+      if (!row) throw new NotFoundException('Không tìm thấy điểm giao đang được phân công cho bạn.');
+      if (row.payment_method !== 'COD') throw new ConflictException('Chỉ đơn thu tiền khi nhận mới có thể thanh toán PayOS tại điểm giao.');
+      if (row.payment_status === PaymentStatus.PAID) throw new ConflictException('Đơn hàng đã được thanh toán.');
+      if (row.payment_status === PaymentStatus.PENDING && row.payos_order_code) {
+        return row;
+      }
+      const code = row.payos_order_code || String(randomInt(100000000000, 999999999999));
+      await manager.query(
+        "UPDATE orders SET payos_order_code=?,payment_status='PENDING' WHERE id=?",
+        [code, row.id],
+      );
+      return { ...row, payos_order_code: code, payment_status: PaymentStatus.PENDING };
+    });
+
+    if (order.payos_checkout_url) {
+      const expiresAt = expirationDate(order.payos_expires_at, new Date(Date.now() + 15 * 60 * 1000));
+      return { checkoutUrl: order.payos_checkout_url, qrCode: order.payos_qr_code || null, details: paymentDetails(order.payos_qr_code || null), accountName: order.payos_account_name || null, expiresAt: expiresAt.toISOString() };
+    }
+
+    const origin = this.credentials.origin.replace(/\/$/, '');
+    const data = {
+      orderCode: Number(order.payos_order_code),
+      amount: Number(order.total),
+      description: `Thanh toan ${order.code || `don ${order.id}`}`,
+      cancelUrl: `${origin}/driver`,
+      returnUrl: `${origin}/driver`,
+    };
+    let link: any;
+    try {
+      link = await this.request('/v2/payment-requests', { ...data, signature: signature(data, this.credentials.key) });
+    } catch (error) {
+      try {
+        const existing = await this.request(`/v2/payment-requests/${order.payos_order_code}`);
+        link = { ...existing, paymentLinkId: existing.id, checkoutUrl: `https://pay.payos.vn/web/${existing.id}` };
+      } catch {
+        throw error;
+      }
+    }
+    if (Number(link.orderCode) !== data.orderCode || Number(link.amount) !== data.amount || !/^[a-zA-Z0-9]+$/.test(link.paymentLinkId || '') || !/^https:\/\/pay\.payos\.vn\//.test(link.checkoutUrl || '')) {
+      throw new ServiceUnavailableException('Thông tin liên kết PayOS không hợp lệ.');
+    }
+    const accountName = typeof link.accountName === 'string' ? link.accountName.slice(0, 255) : null;
+    const qrCode = typeof link.qrCode === 'string' && link.qrCode.length <= 4096 ? link.qrCode : null;
+    const expiresAt = expirationDate(link.expiredAt, new Date(Date.now() + 15 * 60 * 1000));
+    await this.db.query(
+      'UPDATE orders SET payos_account_name=?,payos_qr_code=?,payos_link_id=?,payos_checkout_url=?,payos_expires_at=? WHERE id=? AND payos_order_code=?',
+      [accountName, qrCode, link.paymentLinkId, link.checkoutUrl, expiresAt, order.id, order.payos_order_code],
+    );
+    return { checkoutUrl: link.checkoutUrl, qrCode, details: paymentDetails(qrCode), accountName, expiresAt: expiresAt.toISOString() };
+  }
+
+  async driverCancelCheckout(stopId: number, driverId: number | null) {
+    if (!driverId) throw new NotFoundException('Tài khoản chưa liên kết với hồ sơ tài xế.');
+    const order = await this.db.transaction(async manager => {
+      const [row] = await manager.query(
+        `SELECT o.id,o.payment_method,o.payment_status,o.payos_order_code,o.payos_checkout_url
+         FROM delivery_stop s JOIN route r ON r.id=s.route_id JOIN orders o ON o.id=s.order_id
+         WHERE s.id=? AND r.driver_id=? AND r.status='IN_PROGRESS' AND s.actual_arrival IS NOT NULL AND s.completed_at IS NULL
+         FOR UPDATE`,
+        [stopId, driverId],
+      );
+      if (!row) throw new NotFoundException('Không tìm thấy điểm giao đang được phân công cho bạn.');
+      if (row.payment_method !== 'COD' || row.payment_status !== PaymentStatus.PENDING || !row.payos_order_code) {
+        throw new ConflictException('Không có khoản PayOS nào đang chờ hủy.');
+      }
+      return row;
+    });
+    if (order.payos_checkout_url) {
+      const result = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payos_order_code)}/cancel`, {
+        cancellationReason: 'Khách chọn thanh toán tiền mặt khi nhận hàng',
+      });
+      if (result.status === 'PAID') throw new ConflictException('PayOS đã nhận thanh toán. Vui lòng chờ cập nhật trạng thái.');
+      if (result.status && !['CANCELLED', 'EXPIRED'].includes(result.status)) {
+        throw new ConflictException('PayOS chưa xác nhận hủy mã thanh toán.');
+      }
+    }
+    await this.db.transaction(async manager => {
+      const [current] = await manager.query(
+        `SELECT o.id,o.payment_method,o.payment_status FROM delivery_stop s JOIN route r ON r.id=s.route_id JOIN orders o ON o.id=s.order_id
+         WHERE s.id=? AND r.driver_id=? AND r.status='IN_PROGRESS' AND s.completed_at IS NULL FOR UPDATE`,
+        [stopId, driverId],
+      );
+      if (!current || current.payment_method !== 'COD' || current.payment_status !== PaymentStatus.PENDING) {
+        throw new ConflictException('Trạng thái thanh toán đã thay đổi. Hãy tải lại điểm giao.');
+      }
+      await manager.query(
+        "UPDATE orders SET payment_status='UNPAID',payos_order_code=NULL,payos_link_id=NULL,payos_account_name=NULL,payos_qr_code=NULL,payos_checkout_url=NULL,payos_expires_at=NULL WHERE id=?",
+        [current.id],
+      );
+    });
+    return { cancelled: true };
+  }
+
   async expiredUnpaidOrderIds() {
     const now = new Date();
     const candidates = await this.db.getRepository(Order).createQueryBuilder('order')
@@ -146,11 +250,12 @@ export class PayosService {
     await this.db.transaction(async manager => {
       const repo = manager.getRepository(Order);
       const current = await repo.findOne({ where: { id: order.id }, lock: { mode: 'pessimistic_write' } });
-      if (!current || current.paymentMethod !== 'PAYOS' || current.paymentStatus === PaymentStatus.PAID) return;
+      if (!current || !['PAYOS', 'COD'].includes(current.paymentMethod) || current.paymentStatus === PaymentStatus.PAID) return;
       const previous = current.paymentStatus;
       current.paymentStatus = PaymentStatus.PAID;
+      if (current.paymentMethod === 'COD') current.paymentMethod = 'PAYOS';
       await repo.save(current);
-      await manager.getRepository(OrderHistoryEvent).save({ orderId: current.id, eventType: OrderHistoryEventType.PAYMENT, fromValue: previous, toValue: PaymentStatus.PAID, note: current.status === OrderStatus.CANCELLED ? 'PayOS báo đã thanh toán sau khi huỷ; cần xử lý hoàn tiền' : 'PayOS xác nhận thanh toán', actor: 'SYSTEM' });
+      await manager.getRepository(OrderHistoryEvent).save({ orderId: current.id, eventType: OrderHistoryEventType.PAYMENT, fromValue: previous, toValue: PaymentStatus.PAID, note: current.status === OrderStatus.CANCELLED ? 'PayOS báo đã thanh toán sau khi huỷ; cần xử lý hoàn tiền' : current.paymentMethod === 'PAYOS' && order.paymentMethod === 'COD' ? 'PayOS xác nhận thanh toán tại điểm giao' : 'PayOS xác nhận thanh toán', actor: 'SYSTEM' });
     });
     return { received: true };
   }

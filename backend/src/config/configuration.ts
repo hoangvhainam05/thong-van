@@ -1,5 +1,9 @@
 export default () => ({
   port: Number.parseInt(process.env.PORT || '8000', 10),
+  app: {
+    publicUrl: process.env.PUBLIC_APP_URL || process.env.PAYOS_FRONTEND_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'),
+  },
   database: {
     url: process.env.DATABASE_URL,
     host: process.env.DB_HOST || '127.0.0.1',

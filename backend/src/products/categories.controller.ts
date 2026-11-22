@@ -2,9 +2,9 @@ import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Pa
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { randomUUID } from 'crypto';
-import { Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { AuthGuard, RequirePermission } from '../auth/auth.guard';
-import { Category, Product } from '../database/entities';
+import { Category, Product, OrderItem } from '../database/entities';
 
 class CategoryDto {
   @IsString() @MinLength(1) @MaxLength(60)
@@ -13,8 +13,11 @@ class CategoryDto {
 
 @Controller('api/categories')
 export class CategoriesController {
-  constructor(@InjectRepository(Category) private readonly categories: Repository<Category>,
-    @InjectRepository(Product) private readonly products: Repository<Product>) {}
+  constructor(
+    @InjectRepository(Category) private readonly categories: Repository<Category>,
+    @InjectRepository(Product) private readonly products: Repository<Product>,
+    private readonly dataSource: DataSource,
+  ) {}
 
   @Get()
   list() { return this.categories.find({ order: { name: 'ASC' } }); }
@@ -43,8 +46,17 @@ export class CategoriesController {
   async remove(@Param('id') id: string) {
     const category = await this.categories.findOne({ where: { id } });
     if (!category) throw new NotFoundException('Không tìm thấy danh mục.');
-    if (await this.products.exist({ where: { category: id } })) throw new ConflictException('Danh mục đang có sản phẩm, hãy chuyển sản phẩm sang danh mục khác trước khi xóa.');
-    await this.categories.remove(category);
-    return { success: true };
+
+    await this.dataSource.transaction(async (manager) => {
+      const prods = await manager.getRepository(Product).find({ where: { category: id } });
+      if (prods.length > 0) {
+        const prodIds = prods.map((p) => p.id);
+        await manager.getRepository(OrderItem).delete({ productId: In(prodIds) });
+        await manager.getRepository(Product).delete(prodIds);
+      }
+      await manager.getRepository(Category).delete(id);
+    });
+
+    return { success: true, id, name: category.name };
   }
 }

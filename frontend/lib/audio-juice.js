@@ -36,19 +36,21 @@ export function setSoundEnabled(enabled) {
   }
 }
 
-export function playTap(freq = 800, duration = 0.04) {
+
+export function playClick() {
   if (!isSoundEnabled()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const duration = 0.035;
 
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.5, ctx.currentTime + duration);
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(650, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(320, ctx.currentTime + duration);
 
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.setValueAtTime(0.09, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
 
     osc.connect(gain);
@@ -56,9 +58,35 @@ export function playTap(freq = 800, duration = 0.04) {
 
     osc.start();
     osc.stop(ctx.currentTime + duration);
-  } catch {
-    // Ignore audio errors
-  }
+  } catch {}
+}
+
+export const playTap = playClick;
+export const playPop = playClick;
+export const playWhoosh = playClick;
+
+export function playRadarPing() {
+  if (!isSoundEnabled()) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const duration = 0.35;
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1200, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(600, ctx.currentTime + duration);
+
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0005, ctx.currentTime + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  } catch {}
 }
 
 export function playSuccess() {
@@ -111,31 +139,6 @@ export function playChime() {
 
       osc.start(start);
       osc.stop(start + duration);
-    });
-  } catch {}
-}
-
-export function playTruckHorn() {
-  if (!isSoundEnabled()) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    [320, 390].forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const duration = 0.16;
-
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      osc.stop(ctx.currentTime + duration);
     });
   } catch {}
 }

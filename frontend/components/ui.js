@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ORDER_STATUS, ROUTE_STATUS } from "@/lib/store";
 import { initials } from "@/lib/format";
 import { ROLES } from "@/lib/rbac";
-import { playTap } from "@/lib/audio-juice";
 
 export function OrderBadge({ status }) {
   const s = ORDER_STATUS[status] || { label: status, tone: "" };
@@ -38,13 +37,18 @@ export function Avatar({ name }) {
 
 export function Kpi({ label, value, delta, up, accent, icon }) {
   return (
-    <div className={`kpi ${accent ? "accent" : ""}`}>
+    <div className={`kpi modern-kpi ${accent ? "accent" : ""}`}>
       <div className="row between" style={{ alignItems: "flex-start" }}>
         <div className="label">{label}</div>
         {icon && <span className="kpi-icon" aria-hidden="true">{icon}</span>}
       </div>
       <div className="value">{value}</div>
-      {delta && <div className={`delta ${up ? "up" : ""}`}>{delta}</div>}
+      {delta && (
+        <div className={`delta ${up ? "up" : ""}`}>
+          <span className="delta-arrow">{up ? "▲" : "▼"}</span>
+          <span>{delta}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -53,23 +57,24 @@ export function Empty({ title, children, action }) {
   return (
     <div className="empty">
       <div className="empty-icon-wrap" aria-hidden="true">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10" />
           <line x1="8" y1="12" x2="16" y2="12" />
         </svg>
       </div>
       <h3>{title}</h3>
       {children && <p>{children}</p>}
-      {action && <div style={{ marginTop: 8 }}>{action}</div>}
+      {action && <div style={{ marginTop: 12 }}>{action}</div>}
     </div>
   );
 }
 
 export function Modal({ title, onClose, children, footer, wide }) {
   useEffect(() => {
+
     const onKey = (e) => {
       if (e.key === "Escape" && (title === "Chọn vị trí giao hàng" || !document.querySelector(".location-map"))) {
-        playTap(600, 0.03);
+
         onClose();
       }
     };
@@ -78,16 +83,28 @@ export function Modal({ title, onClose, children, footer, wide }) {
   }, [onClose, title]);
 
   return (
-    <div className="overlay" onMouseDown={(e) => {
-      if (e.target === e.currentTarget) {
-        playTap(600, 0.03);
-        onClose();
-      }
-    }}>
-      <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className="overlay animate-fade-in"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+
+          onClose();
+        }
+      }}
+    >
+      <div className={`modal modern-game-modal animate-pop-in ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-btn modal-close-btn" onClick={() => { playTap(600, 0.03); onClose(); }} aria-label="Đóng">✕</button>
+          <button
+            className="icon-btn modal-close-btn"
+            onClick={() => {
+
+              onClose();
+            }}
+            aria-label="Đóng"
+          >
+            ✕
+          </button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -108,18 +125,18 @@ export function Field({ label, hint, children, full }) {
 
 export function Tabs({ value, onChange, items }) {
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs game-tabs" role="tablist">
       {items.map((it) => (
         <button
           key={it.value}
           role="tab"
           aria-selected={value === it.value}
           onClick={() => {
-            playTap(750, 0.03);
+
             onChange(it.value);
           }}
         >
-          {it.label}
+          <span>{it.label}</span>
           {it.count != null && <span className="count">{it.count}</span>}
         </button>
       ))}
@@ -129,13 +146,13 @@ export function Tabs({ value, onChange, items }) {
 
 export function Seg({ value, onChange, items }) {
   return (
-    <div className="seg">
+    <div className="seg game-seg">
       {items.map((it) => (
         <button
           key={it.value}
           aria-pressed={value === it.value}
           onClick={() => {
-            playTap(700, 0.03);
+
             onChange(it.value);
           }}
         >
@@ -153,7 +170,7 @@ export function Loading({ message = "Đang tải dữ liệu…" }) {
         <div className="spinner" />
         <div className="spinner-core" />
       </div>
-      <span>{message}</span>
+      <span className="loading-message">{message}</span>
     </div>
   );
 }
@@ -162,11 +179,49 @@ export function Toasts({ items }) {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`}>
-          <span className="toast-icon" aria-hidden="true">{t.tone === "bad" ? "✕" : "✓"}</span>
+        <div key={t.id} className={`toast game-toast ${t.tone} animate-slide-in`}>
+          <span className="toast-icon" aria-hidden="true">
+            {t.tone === "bad" ? "✕" : "✓"}
+          </span>
           <span className="toast-text">{t.message}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+export function Notice({
+  tone = "bad",
+  autoDismiss = 3000,
+  onDismiss,
+  children,
+  className = "",
+  style,
+  role,
+}) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    setVisible(true);
+    if (!autoDismiss || autoDismiss <= 0) return;
+    const t = setTimeout(() => {
+      setVisible(false);
+      onDismiss?.();
+    }, autoDismiss);
+    return () => clearTimeout(t);
+  }, [children, autoDismiss, onDismiss]);
+
+  if (!visible || !children) return null;
+
+  const resolvedRole = role || (tone === "ok" ? "status" : "alert");
+
+  return (
+    <div
+      className={`notice ${tone ? tone : ""} ${autoDismiss ? "auto-dismiss" : ""} ${className}`}
+      role={resolvedRole}
+      style={style}
+    >
+      {children}
     </div>
   );
 }

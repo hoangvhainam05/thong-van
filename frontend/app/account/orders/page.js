@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { dateLabel, vnd } from "@/lib/format";
 import { Empty, Loading, OrderBadge, Tabs } from "@/components/ui";
-import { playTap } from "@/lib/audio-juice";
+
 import { Package, Calendar, Clock, ChevronRight } from "lucide-react";
 
 const GROUPS = {
@@ -85,7 +85,7 @@ export default function MyOrders() {
           <Empty
             title="Chưa có đơn hàng nào ở mục này"
             action={
-              <Link className="btn btn-glow" href="/products" onClick={() => playTap(800, 0.03)}>
+              <Link className="btn btn-glow" href="/products">
                 Khám phá sản phẩm
               </Link>
             }
@@ -105,7 +105,6 @@ export default function MyOrders() {
                 transition: "all var(--duration-fast) var(--ease)",
                 boxShadow: "0 2px 8px rgba(15, 23, 42, 0.03)",
               }}
-              onClick={() => playTap(700, 0.03)}
             >
               <div className="row between" style={{ alignItems: "center" }}>
                 <div className="row" style={{ gap: 10, alignItems: "center" }}>

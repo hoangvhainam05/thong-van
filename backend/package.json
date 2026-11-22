@@ -6,7 +6,7 @@
   "scripts": {
     "build": "nest build",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start:dev": "env -u DATABASE_URL nest start --watch",
     "start:prod": "node dist/main.js",
     "test": "jest --runInBand",
     "test:integration": "node scripts/smoke-orders.mjs",

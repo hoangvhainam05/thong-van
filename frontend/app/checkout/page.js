@@ -11,7 +11,7 @@ import LocationPicker from "@/components/LocationPicker";
 import { Empty, Field, Loading, Modal } from "@/components/ui";
 import { QRCodeSVG } from "qrcode.react";
 import confetti from "canvas-confetti";
-import { playSuccess, playTap } from "@/lib/audio-juice";
+import { playSuccess } from "@/lib/audio-juice";
 
 const WINDOWS = [
   { id: "am", label: "Buổi sáng", start: "08:00", end: "12:00" },

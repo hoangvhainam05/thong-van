@@ -57,6 +57,19 @@ const DESC = {
   "gia-dung": "Sản phẩm nhỏ gọn, giao nhanh trong ngày.",
 };
 
+function statsForProduct(id) {
+  let seed = (id ^ 0x5f3759df) >>> 0;
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  return {
+    rating: +(3 + next() * 2).toFixed(1),
+    sold: 1 + Math.floor(next() * 99),
+  };
+}
+
 export const PRODUCTS = RAW.map(([name, brand, category, price, oldPrice, volume, weight, install, warranty], i) => ({
   id: i + 1,
   sku: `TV-${category.slice(0, 3).toUpperCase()}-${String(i + 1).padStart(3, "0")}`,
@@ -72,6 +85,5 @@ export const PRODUCTS = RAW.map(([name, brand, category, price, oldPrice, volume
   stock: ((i * 7) % 23) + (i % 5 === 0 ? 0 : 3),
   active: i !== 20,
   description: DESC[category],
-  rating: +(4 + ((i * 13) % 10) / 10).toFixed(1),
-  sold: 20 + ((i * 37) % 180),
+  ...statsForProduct(i + 1),
 }));

@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { DeliveryRoute, Driver, Vehicle, Warehouse } from '../database/entities';
+import { hashPassword } from '../auth/auth.service';
+import { DeliveryRoute, Driver, Role, User, Vehicle, Warehouse } from '../database/entities';
 import { CreateDriverDto, CreateVehicleDto, UpdateDriverDto, UpdateVehicleDto, UpdateWarehouseDto } from './fleet.dto';
 
 @Injectable()
@@ -51,17 +52,74 @@ export class SystemService {
   }
 
   async createDriver(body: CreateDriverDto) {
-    const saved = await this.driverRepo.save(this.driverRepo.create({ name: body.name.trim(), phone: body.phone, active: body.active ?? true }));
-    return this.driverOut(saved);
+    const name = body.name.trim();
+    const phone = body.phone.trim();
+    const passwordHash = await hashPassword(body.password);
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const [role] = await manager.query('SELECT id FROM role WHERE code=?', ['DRIVER']);
+        if (!role) throw new NotFoundException('Chưa cấu hình vai trò nhân viên giao hàng');
+        const driverRepo = manager.getRepository(Driver);
+        const [unlinkedDriver] = await manager.query(
+          'SELECT d.id FROM driver d LEFT JOIN `user` u ON u.driver_id=d.id WHERE d.phone=? AND u.id IS NULL ORDER BY d.id LIMIT 1',
+          [phone],
+        );
+        let driver: Driver;
+        if (unlinkedDriver) {
+          driver = await driverRepo.findOneByOrFail({ id: Number(unlinkedDriver.id) });
+          driver.name = name;
+          driver.active = body.active ?? true;
+          driver = await driverRepo.save(driver);
+        } else {
+          driver = await driverRepo.save(driverRepo.create({ name, phone, active: body.active ?? true }));
+        }
+        await manager.getRepository(User).save(manager.getRepository(User).create({
+          name,
+          phone,
+          email: null,
+          passwordHash,
+          role: { id: role.id } as Role,
+          customer: null,
+          driver,
+          active: body.active ?? true,
+          notificationsEnabledAt: null,
+        }));
+        return this.driverOut(driver);
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Số điện thoại đã được dùng cho một tài khoản khác');
+      }
+      throw error;
+    }
   }
 
   async updateDriver(id: number, body: UpdateDriverDto) {
-    const driver = await this.driverRepo.findOne({ where: { id }, relations: ['vehicles'] });
-    if (!driver) throw new NotFoundException('Không tìm thấy tài xế');
-    if (body.name !== undefined) driver.name = body.name.trim();
-    if (body.phone !== undefined) driver.phone = body.phone;
-    if (body.active !== undefined) driver.active = body.active;
-    return this.driverOut(await this.driverRepo.save(driver));
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const driverRepo = manager.getRepository(Driver);
+        const driver = await driverRepo.findOne({ where: { id }, relations: ['vehicles'] });
+        if (!driver) throw new NotFoundException('Không tìm thấy tài xế');
+        if (body.name !== undefined) driver.name = body.name.trim();
+        if (body.phone !== undefined) driver.phone = body.phone.trim();
+        if (body.active !== undefined) driver.active = body.active;
+        const saved = await driverRepo.save(driver);
+        const userRepo = manager.getRepository(User);
+        const user = await userRepo.findOne({ where: { driver: { id } } });
+        if (user) {
+          user.name = saved.name;
+          user.phone = saved.phone;
+          if (body.active !== undefined) user.active = body.active;
+          await userRepo.save(user);
+        }
+        return this.driverOut(saved);
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Số điện thoại đã được dùng cho một tài khoản khác');
+      }
+      throw error;
+    }
   }
 
   async createVehicle(body: CreateVehicleDto) {

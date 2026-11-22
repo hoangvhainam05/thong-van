@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS = {
   unloadMin: 10,
   shippingFee: 150000,
   freeShipFrom: 5000000,
+  freeShippingDistanceKm: 20,
 };
 
 export function buildSeed() {

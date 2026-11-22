@@ -7,8 +7,7 @@ import { useStore } from "@/lib/store";
 import { dateLabel, ymd } from "@/lib/format";
 import { RequirePerm } from "./Guard";
 import { Avatar, RoleChip } from "./ui";
-import SoundToggle from "./SoundToggle";
-import { playTap } from "@/lib/audio-juice";
+
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -26,6 +25,7 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  X,
 } from "lucide-react";
 
 export const NAV = [
@@ -78,10 +78,41 @@ function Frame({ children }) {
 
   return (
     <div className="admin">
-      <aside className={`sidebar ${open ? "open" : ""}`} onClick={() => setOpen(false)}>
-        <Link href="/admin" className="logo" onClick={() => playTap(800, 0.03)}>
-          <img className="logo-image" src="/brand-logo.png" alt="Thông Vân — Quản trị" />
-        </Link>
+      {/* Mobile Drawer Backdrop */}
+      <div
+        className={`admin-sidebar-backdrop ${open ? "open" : ""}`}
+        onClick={() => setOpen(false)}
+        aria-hidden="true"
+      />
+
+      <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Menu quản trị">
+        <div className="sidebar-head row between" style={{ alignItems: "center", marginBottom: 12 }}>
+          <Link href="/admin" className="logo" onClick={() => {  setOpen(false); }}>
+            <img className="logo-image" src="/brand-logo.png" alt="Thông Vân — Quản trị" />
+          </Link>
+          <button
+            type="button"
+            className="sidebar-close-btn hide-desktop"
+            onClick={() => setOpen(false)}
+            aria-label="Đóng menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Mobile Clock & Date in Drawer */}
+        <div className="sidebar-clock-box hide-desktop">
+          <div className="small" style={{ color: "#94a3b8" }}>
+            {dateLabel(ymd())}, {new Date().toLocaleDateString("vi-VN", { weekday: "short", day: "numeric", month: "numeric" })}
+          </div>
+          {clock && (
+            <div className="admin-clock-badge row" style={{ gap: 6, alignItems: "center", width: "fit-content", marginTop: 4 }}>
+              <Clock size={13} />
+              <span>{clock}</span>
+            </div>
+          )}
+        </div>
+
         {NAV.map((g) => {
           const items = g.items.filter((it) => can(it.perm));
           if (!items.length) return null;
@@ -98,7 +129,10 @@ function Frame({ children }) {
                     href={it.href}
                     className={on ? "on" : ""}
                     aria-current={on ? "page" : undefined}
-                    onClick={() => playTap(700, 0.03)}
+                    onClick={() => {
+
+                      setOpen(false);
+                    }}
                   >
                     {IconComponent && <IconComponent size={16} className="nav-icon" />}
                     <span>{it.label}</span>
@@ -109,6 +143,19 @@ function Frame({ children }) {
             </div>
           );
         })}
+
+        <div className="sidebar-foot-actions hide-desktop" style={{ marginTop: "auto", paddingTop: 12 }}>
+          <Link
+            href="/"
+            className="sidebar-foot-link row"
+            style={{ color: "#94a3b8", gap: 8, padding: "8px 12px", borderRadius: "var(--r-sm)" }}
+            onClick={() => {  setOpen(false); }}
+          >
+            <ExternalLink size={15} />
+            <span>Vào cửa hàng</span>
+          </Link>
+        </div>
+
         <div className="me">
           <div className="user-avatar-wrap">
             <Avatar name={user.name} />
@@ -122,6 +169,19 @@ function Frame({ children }) {
               {user.email}
             </div>
           </div>
+          <button
+            className="btn ghost sm hide-desktop"
+            style={{ color: "var(--stop)", padding: "4px 8px" }}
+            onClick={() => {
+
+              actions.logout();
+              router.push("/login");
+            }}
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </aside>
 
@@ -130,21 +190,23 @@ function Frame({ children }) {
           <button
             className="btn ghost menu-toggle"
             onClick={() => {
-              playTap(700, 0.03);
+
               setOpen(true);
             }}
-            aria-label="Mở menu"
+            aria-label="Mở menu quản trị"
           >
             <Menu size={20} />
           </button>
 
-          <div className="row hide-sm" style={{ gap: 10, alignItems: "center" }}>
+          <span className="admin-top-brand hide-desktop">Quản trị</span>
+
+          <div className="admin-top-date hide-mobile">
             <span className="small muted">
               {dateLabel(ymd())}, {new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "numeric" })}
             </span>
             {clock && (
-              <span className="admin-clock-badge row" style={{ gap: 5, alignItems: "center" }}>
-                <Clock size={13} color="var(--signal)" />
+              <span className="admin-clock-badge row" style={{ gap: 6, alignItems: "center" }}>
+                <Clock size={13} />
                 <span>{clock}</span>
               </span>
             )}
@@ -152,32 +214,33 @@ function Frame({ children }) {
 
           <span className="grow" />
 
-          <RoleChip role={user.role} />
+          <div className="admin-top-actions">
+            <RoleChip role={user.role} />
 
-          <SoundToggle />
+            <Link
+              href="/"
+              className="btn ghost sm hide-mobile row"
+              style={{ gap: 6 }}
+              title="Vào trang cửa hàng"
+            >
+              <span>Cửa hàng</span>
+              <ExternalLink size={13} />
+            </Link>
 
-          <Link
-            href="/"
-            className="btn ghost sm hide-sm row"
-            style={{ gap: 6 }}
-            onClick={() => playTap(700, 0.03)}
-          >
-            <span>Cửa hàng</span>
-            <ExternalLink size={13} />
-          </Link>
+            <button
+              className="btn secondary sm admin-logout-btn"
+              onClick={() => {
 
-          <button
-            className="btn secondary sm row"
-            style={{ gap: 6 }}
-            onClick={() => {
-              playTap(600, 0.03);
-              actions.logout();
-              router.push("/login");
-            }}
-          >
-            <LogOut size={13} />
-            <span>Đăng xuất</span>
-          </button>
+                actions.logout();
+                router.push("/login");
+              }}
+              title="Đăng xuất"
+              aria-label="Đăng xuất"
+            >
+              <LogOut size={14} />
+              <span className="hide-mobile">Đăng xuất</span>
+            </button>
+          </div>
         </header>
 
         <div className="admin-content">{children}</div>

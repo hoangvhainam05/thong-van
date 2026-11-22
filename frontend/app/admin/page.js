@@ -8,7 +8,7 @@ import { vnd, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import { Kpi, Loading } from "@/components/ui";
-import { playTap } from "@/lib/audio-juice";
+
 import {
   ShoppingBag,
   Coins,
@@ -137,16 +137,9 @@ function Dashboard() {
             actions.map(([label, href, desc]) => (
               <div
                 key={label}
-                className="row between"
-                style={{
-                  padding: "14px 16px",
-                  background: "var(--ground)",
-                  borderRadius: "var(--r-md)",
-                  border: "1px solid var(--line-soft)",
-                  transition: "all var(--duration-fast)",
-                }}
+                className="admin-task-item"
               >
-                <div className="stack" style={{ gap: 2 }}>
+                <div className="admin-task-info">
                   <div className="row" style={{ gap: 8, alignItems: "center" }}>
                     <AlertCircle size={16} color="var(--signal)" />
                     <b>{label}</b>
@@ -154,10 +147,9 @@ function Dashboard() {
                   {desc && <span className="small muted">{desc}</span>}
                 </div>
                 <Link
-                  className="btn secondary sm row"
+                  className="btn secondary sm row admin-task-btn"
                   style={{ gap: 4 }}
                   href={href}
-                  onClick={() => playTap(750, 0.03)}
                 >
                   <span>Xử lý</span>
                   <ArrowRight size={14} />

@@ -69,6 +69,12 @@ export class Product {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
+  @Column({ type: 'decimal', precision: 2, scale: 1, default: 0 })
+  rating!: string;
+
+  @Column({ type: 'int', default: 0 })
+  sold!: number;
+
   @Column({ default: true })
   active!: boolean;
 

@@ -1,8 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsSelect, Repository } from 'typeorm';
-import { Product } from '../database/entities';
+import { FindOptionsSelect, In, Repository } from 'typeorm';
+import { Order, OrderItem, OrderStatus, Product, ProductReview } from '../database/entities';
 import { CreateProductDto, UpdateProductDto } from './product.dto';
+import { CreateProductReviewDto } from './product-review.dto';
 
 const PUBLIC_PRODUCT_FIELDS: FindOptionsSelect<Product> = {
   id: true,
@@ -22,12 +23,19 @@ const PUBLIC_PRODUCT_FIELDS: FindOptionsSelect<Product> = {
   maintenanceIntervalMonths: true,
   stock: true,
   description: true,
+  rating: true,
+  sold: true,
   active: true,
 };
 
 @Injectable()
 export class ProductsService {
-  constructor(@InjectRepository(Product) private readonly products: Repository<Product>) {}
+  constructor(
+    @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(OrderItem) private readonly orderItems: Repository<OrderItem>,
+    @InjectRepository(Order) private readonly orders: Repository<Order>,
+    @InjectRepository(ProductReview) private readonly reviews: Repository<ProductReview>,
+  ) {}
 
   async list() {
     const rows = await this.products.find({
@@ -47,6 +55,112 @@ export class ProductsService {
     const product = await this.products.findOne({ where: { id, active: true }, select: PUBLIC_PRODUCT_FIELDS });
     if (!product) throw new NotFoundException('Không tìm thấy sản phẩm đang bán.');
     return this.toView(product);
+  }
+
+  async listReviews(productId: number) {
+    const product = await this.products.findOne({ where: { id: productId, active: true }, select: { id: true } });
+    if (!product) throw new NotFoundException('Không tìm thấy sản phẩm đang bán.');
+
+    const [reviews, summary] = await Promise.all([
+      this.reviews.find({
+        where: { productId },
+        relations: { customer: true },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        take: 50,
+      }),
+      this.reviews.createQueryBuilder('review')
+        .select('COUNT(*)', 'reviewCount')
+        .addSelect('ROUND(AVG(review.rating), 1)', 'averageRating')
+        .where('review.productId = :productId', { productId })
+        .getRawOne<{ reviewCount: string; averageRating: string | null }>(),
+    ]);
+
+    return {
+      reviews: reviews.map((review) => ({
+        id: review.id,
+        name: review.customer.name,
+        rating: review.rating,
+        comment: review.comment,
+        images: review.images || [],
+        createdAt: review.createdAt,
+        verifiedPurchase: true,
+      })),
+      reviewCount: Number(summary?.reviewCount || 0),
+      averageRating: summary?.averageRating == null ? null : Number(summary.averageRating),
+    };
+  }
+
+  async eligibleReviewOrders(productId: number, customerId: number | null) {
+    if (!customerId) throw new ForbiddenException('Chỉ tài khoản khách hàng mới được đánh giá sản phẩm.');
+    const orders = await this.orders.createQueryBuilder('order')
+      .innerJoin('order.items', 'item', 'item.productId = :productId', { productId })
+      .where('order.customerId = :customerId', { customerId })
+      .andWhere('order.status = :status', { status: OrderStatus.DELIVERED })
+      .orderBy('order.createdAt', 'DESC')
+      .select(['order.id', 'order.code', 'order.createdAt'])
+      .getMany();
+    if (!orders.length) return [];
+
+    const existingReviews = await this.reviews.find({
+      where: { productId, customerId, orderId: In(orders.map((order) => order.id)) },
+      select: { orderId: true },
+    });
+    const reviewedOrderIds = new Set(existingReviews.map((review) => review.orderId));
+    return orders.map((order) => ({
+      id: order.id,
+      code: order.code,
+      createdAt: order.createdAt,
+      reviewed: reviewedOrderIds.has(order.id),
+    }));
+  }
+
+  async createReview(productId: number, customerId: number | null, input: CreateProductReviewDto) {
+    if (!customerId) throw new ForbiddenException('Chỉ tài khoản khách hàng mới được đánh giá sản phẩm.');
+    await this.assertReviewEligibility(productId, input.orderId, customerId);
+    const images = input.images || [];
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    for (const image of images) {
+      let parsed: URL;
+      try { parsed = new URL(image.imageUrl); } catch { throw new ConflictException('Ảnh đánh giá không hợp lệ.'); }
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' || (cloudName && !parsed.pathname.startsWith(`/${cloudName}/`))) {
+        throw new ConflictException('Ảnh đánh giá phải được tải lên Cloudinary của cửa hàng.');
+      }
+    }
+
+    const review = this.reviews.create({
+      productId,
+      orderId: input.orderId,
+      customerId,
+      rating: input.rating,
+      comment: input.comment?.trim() || null,
+      images: images.map((image) => ({ imageUrl: image.imageUrl, imagePublicId: image.imagePublicId || null })),
+    });
+    const saved = await this.reviews.save(review);
+    await this.reviews.manager.query(
+      'UPDATE product SET rating = (SELECT ROUND(AVG(rating), 1) FROM product_review WHERE product_id = ?) WHERE id = ?',
+      [productId, productId],
+    );
+    return {
+      id: saved.id,
+      rating: saved.rating,
+      comment: saved.comment,
+      images: saved.images || [],
+      createdAt: saved.createdAt,
+      verifiedPurchase: true,
+    };
+  }
+
+  async assertReviewEligibility(productId: number, orderId: number, customerId: number) {
+    const order = await this.orders.createQueryBuilder('order')
+      .innerJoin('order.items', 'item', 'item.productId = :productId', { productId })
+      .where('order.id = :orderId', { orderId })
+      .andWhere('order.customerId = :customerId', { customerId })
+      .andWhere('order.status = :status', { status: OrderStatus.DELIVERED })
+      .getOne();
+    if (!order) throw new ForbiddenException('Chỉ có thể đánh giá sản phẩm trong đơn hàng đã giao thành công của bạn.');
+    if (await this.reviews.exist({ where: { orderId, productId } })) {
+      throw new ConflictException('Sản phẩm trong đơn hàng này đã được đánh giá.');
+    }
   }
 
   async create(input: CreateProductDto) {
@@ -130,6 +244,15 @@ export class ProductsService {
     return this.toView(await this.products.save(product), true);
   }
 
+  async delete(id: number) {
+    const product = await this.products.findOne({ where: { id } });
+    if (!product) throw new NotFoundException('Không tìm thấy sản phẩm.');
+
+    await this.orderItems.delete({ productId: id });
+    await this.products.delete(id);
+    return { success: true, id, name: product.name };
+  }
+
   private generateSku(id: number) {
     return `TV-${String(id).padStart(5, '0')}`;
   }
@@ -161,8 +284,8 @@ export class ProductsService {
       imageUrl: product.imageUrl,
       imagePublicId: product.imagePublicId,
       active: product.active,
-      rating: 0,
-      sold: 0,
+      rating: Number(product.rating ?? 0),
+      sold: product.sold ?? 0,
     };
   }
 }

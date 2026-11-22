@@ -1,0 +1,187 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createTransport } from 'nodemailer';
+import { Order, PaymentStatus } from '../database/entities';
+import type { DeliveryProofAttachment } from '../routes/delivery-proof.service';
+
+type SendResult = 'sent' | 'missing-email' | 'smtp-not-configured';
+
+@Injectable()
+export class OrderConfirmationEmailService {
+  constructor(private readonly config: ConfigService) {}
+
+  async send(order: Order): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const trackingUrl = this.trackingUrl(code);
+    const deliveryDate = formatDate(order.deliveryDate);
+    const start = formatTime(order.timeWindowStart);
+    const end = formatTime(order.timeWindowEnd);
+    const items = (order.items || []).map((item) => ({
+      name: item.product?.name || 'Sản phẩm',
+      quantity: Number(item.quantity || 0),
+      unitPrice: Number(item.unitPrice || 0),
+    }));
+    const total = formatMoney(Number(order.total || 0));
+    const shipping = formatMoney(Number(order.shippingFee || 0));
+    const paymentMethod = paymentMethodLabel(order);
+    const paymentStatus = order.paymentStatus === PaymentStatus.PAID ? 'Đã thanh toán' : 'Chưa thanh toán';
+    const safe = (value: string) => escapeHtml(value);
+
+    const text = [
+      `Cảm ơn ${order.customer.name} đã đặt hàng tại Thông Vân.`,
+      `Mã đơn hàng: ${code}`,
+      '',
+      'Sản phẩm:',
+      ...items.map((item) => `- ${item.name} × ${item.quantity}: ${formatMoney(item.unitPrice * item.quantity)}`),
+      '',
+      `Phí giao hàng: ${shipping}`,
+      `Tổng cộng: ${total}`,
+      `Người nhận: ${order.recipientName || order.customer.name}`,
+      `Số điện thoại nhận hàng: ${order.recipientPhone || order.customer.phone}`,
+      `Số điện thoại dùng tra cứu: ${order.customer.phone}`,
+      `Địa chỉ giao hàng: ${order.address}`,
+      `Thời gian dự kiến: ${deliveryDate}, ${start}–${end}`,
+      `Thanh toán: ${paymentMethod} · ${paymentStatus}`,
+      '',
+      `Tra cứu đơn hàng: ${trackingUrl}`,
+      'Mở đường dẫn và nhập số điện thoại đặt hàng để xem trạng thái giao hàng.',
+    ].join('\n');
+
+    const itemRows = items.map((item) => `
+      <tr>
+        <td style="padding:10px 0;border-bottom:1px solid #e2e8f0">${safe(item.name)} × ${item.quantity}</td>
+        <td style="padding:10px 0;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${formatMoney(item.unitPrice * item.quantity)}</td>
+      </tr>`).join('');
+    const html = `<!doctype html>
+      <html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+        <div style="max-width:640px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:16px">
+          <h1 style="margin:0 0 8px;color:#1d4f91;font-size:24px">Thông Vân · Xác nhận đơn hàng</h1>
+          <p style="margin:0 0 22px;color:#475569">Cảm ơn ${safe(order.customer.name)} đã đặt hàng.</p>
+          <div style="padding:16px;background:#eff6ff;border-radius:12px"><span style="color:#475569">Mã đơn hàng</span><br><b style="font-size:22px">${safe(code)}</b></div>
+          <h2 style="margin:24px 0 8px;font-size:18px">Thông tin đơn hàng</h2>
+          <table style="width:100%;border-collapse:collapse">${itemRows}
+            <tr><td style="padding:10px 0;color:#475569">Phí giao hàng</td><td style="padding:10px 0;text-align:right">${shipping}</td></tr>
+            <tr><td style="padding:10px 0;font-weight:bold">Tổng cộng</td><td style="padding:10px 0;text-align:right;font-weight:bold">${total}</td></tr>
+          </table>
+          <h2 style="margin:24px 0 8px;font-size:18px">Thông tin giao hàng</h2>
+          <p style="margin:6px 0"><b>Người nhận:</b> ${safe(order.recipientName || order.customer.name)}</p>
+          <p style="margin:6px 0"><b>Số điện thoại:</b> ${safe(order.recipientPhone || order.customer.phone)}</p>
+          <p style="margin:6px 0"><b>Số điện thoại dùng tra cứu:</b> ${safe(order.customer.phone)}</p>
+          <p style="margin:6px 0"><b>Địa chỉ:</b> ${safe(order.address)}</p>
+          <p style="margin:6px 0"><b>Thời gian dự kiến:</b> ${safe(deliveryDate)}, ${safe(start)}–${safe(end)}</p>
+          <p style="margin:6px 0"><b>Thanh toán:</b> ${safe(paymentMethod)} · ${safe(paymentStatus)}</p>
+          <div style="margin:26px 0;text-align:center">
+            <a href="${safe(trackingUrl)}" style="display:inline-block;padding:13px 22px;background:#1d4f91;color:#fff;text-decoration:none;border-radius:10px;font-weight:bold">Tra cứu đơn hàng</a>
+          </div>
+          <p style="margin:0;color:#64748b;font-size:13px">Mở đường dẫn và nhập số điện thoại đặt hàng để xem trạng thái giao hàng.</p>
+        </div>
+      </body></html>`;
+
+    const transporter = createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
+    });
+    await transporter.sendMail({
+      from: `Thông Vân <${user}>`,
+      to,
+      subject: `Thông Vân xác nhận đơn hàng ${code}`,
+      text,
+      html,
+    });
+    return 'sent';
+  }
+
+  async sendDelivered(order: Order, proofImages: DeliveryProofAttachment[]): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+    if (!proofImages.length) throw new Error('Thiếu ảnh minh chứng giao hàng');
+
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const trackingUrl = this.trackingUrl(code);
+    const safe = (value: string) => escapeHtml(value);
+    const text = [
+      `Xin chào ${order.recipientName || order.customer.name},`,
+      `Đơn hàng ${code} đã được giao thành công.`,
+      `Địa chỉ giao hàng: ${order.address}`,
+      `Số ảnh minh chứng đính kèm: ${proofImages.length}`,
+      '',
+      `Tra cứu đơn hàng: ${trackingUrl}`,
+      'Ảnh minh chứng giao hàng được đính kèm trong email này.',
+    ].join('\n');
+    const html = `<!doctype html><html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
+      <div style="max-width:640px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:16px">
+        <h1 style="margin:0 0 16px;color:#1d4f91;font-size:24px">Đơn hàng đã được giao thành công</h1>
+        <p>Xin chào ${safe(order.recipientName || order.customer.name)},</p>
+        <p>Đơn hàng <b>${safe(code)}</b> đã được giao thành công tại địa chỉ:</p>
+        <p><b>${safe(order.address)}</b></p>
+        <p>${proofImages.length} ảnh minh chứng được đính kèm trong email này.</p>
+        <p><a href="${safe(trackingUrl)}" style="display:inline-block;padding:12px 20px;background:#1d4f91;color:#fff;text-decoration:none;border-radius:10px;font-weight:bold">Xem thông tin đơn hàng</a></p>
+      </div></body></html>`;
+    const transporter = createTransport({
+      service: 'gmail', auth: { user, pass }, connectionTimeout: 8000,
+      greetingTimeout: 8000, socketTimeout: 12000,
+    });
+    await transporter.sendMail({
+      from: `Thông Vân <${user}>`, to,
+      subject: `Đơn hàng ${code} đã được giao thành công`, text, html,
+      attachments: proofImages.map((image) => ({
+        filename: image.filename, content: image.content, contentType: image.contentType,
+      })),
+    });
+    return 'sent';
+  }
+
+  private trackingUrl(code: string) {
+    const configured = process.env.PUBLIC_APP_URL
+      || process.env.FRONTEND_URL
+      || this.config.get<string>('app.publicUrl')
+      || this.config.get<string>('payos.frontendUrl')
+      || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
+    const base = /^[a-z][a-z\d+.-]*:\/\//i.test(configured) ? configured : `https://${configured}`;
+    const url = new URL('/track', base);
+    url.searchParams.set('code', code);
+    return url.toString();
+  }
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] || character);
+}
+
+function formatMoney(value: number) {
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value)} ₫`;
+}
+
+function formatDate(value: string | Date) {
+  const date = value instanceof Date
+    ? `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`
+    : String(value).slice(0, 10);
+  const [year, month, day] = date.split('-');
+  return year && month && day ? `${day}/${month}/${year}` : date;
+}
+
+function formatTime(value: string) {
+  return String(value || '').slice(0, 5) || '—';
+}
+
+function paymentMethodLabel(order: Order) {
+  if (order.paymentMethod === 'PAYOS') return 'PayOS';
+  if (order.paymentMethod === 'BANK_TRANSFER') return 'Chuyển khoản ngân hàng';
+  if (order.paymentMethod === 'COUNTER_CASH') return 'Tiền mặt tại quầy';
+  return 'Tiền mặt khi nhận hàng (COD)';
+}

@@ -16,6 +16,26 @@ export class CloudinaryService {
       throw new ServiceUnavailableException('Chưa cấu hình Cloudinary.');
     }
 
+    return this.createUploadSignature(cloudName, apiKey, apiSecret, folder);
+  }
+
+  createReviewUploadSignature() {
+    const cloudName = this.config.get<string>('cloudinary.cloudName');
+    const apiKey = this.config.get<string>('cloudinary.apiKey');
+    const apiSecret = this.config.get<string>('cloudinary.apiSecret');
+    const productFolder = this.config.get<string>('cloudinary.productsFolder');
+
+    if (!cloudName || !apiKey || !apiSecret || !productFolder) {
+      throw new ServiceUnavailableException('Chưa cấu hình Cloudinary.');
+    }
+
+    const folder = /\/products\/?$/.test(productFolder)
+      ? productFolder.replace(/\/products\/?$/, '/reviews')
+      : `${productFolder}/reviews`;
+    return this.createUploadSignature(cloudName, apiKey, apiSecret, folder);
+  }
+
+  private createUploadSignature(cloudName: string, apiKey: string, apiSecret: string, folder: string) {
     const timestamp = Math.floor(Date.now() / 1000);
     const signedParams = { folder, timestamp };
     const signatureBase = Object.entries(signedParams)

@@ -6,6 +6,7 @@ import { DataSource, FindOptionsRelations, IsNull, Repository } from 'typeorm';
 import { Customer, CustomerAddress, DeliveryRoute, DeliveryStop, Order, OrderHistoryEvent, OrderHistoryEventType, OrderItem, OrderStatus, PaymentStatus, Product, RouteStatus, SystemSetting, Warehouse } from '../database/entities';
 import { CreateOrderDto, DeliveryType, LocationUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { ShippingQuoteService } from './shipping-quote.service';
+import { OrderConfirmationEmailService } from './order-confirmation-email.service';
 import { localParts } from './shipping-calculation';
 
 const ORDER_RELATIONS: FindOptionsRelations<Order> = {
@@ -36,11 +37,17 @@ export class OrdersService {
     private readonly dataSource: DataSource,
     private readonly config: ConfigService,
     @Optional() private readonly shippingQuotes?: ShippingQuoteService,
+    @Optional() private readonly orderConfirmationEmail?: OrderConfirmationEmailService,
   ) {}
 
   shippingQuote(body: ShippingQuoteDto) {
     if (!this.shippingQuotes) throw new BadRequestException('Dịch vụ báo giá vận chuyển chưa sẵn sàng.');
     return this.shippingQuotes.quote(body);
+  }
+
+  async publicShippingRules() {
+    const rules = await this.shippingQuotes?.shippingRules();
+    return { free_distance_km: rules?.freeDistanceKm ?? 20 };
   }
 
   async create(body: CreateOrderDto, source: 'WEB' | 'COUNTER' = 'WEB') {
@@ -72,6 +79,10 @@ export class OrdersService {
         }
       }
     }
+    // Vercel runs this service with a one-connection MySQL pool. Read settings
+    // before opening the transaction so the transaction cannot hold the only
+    // connection while waiting for a query issued through the global DataSource.
+    const setting = await this.dataSource.getRepository(SystemSetting).findOne({ where: { id: 1 } }).catch(() => null);
     let id: number;
     try {
       id = await this.dataSource.transaction(async (manager) => {
@@ -115,7 +126,6 @@ export class OrdersService {
         subtotal += Number(product.price) * quantity;
       }
 
-      const setting = await this.dataSource.getRepository(SystemSetting).findOne({ where: { id: 1 } }).catch(() => null);
       const defaultFee = setting ? Number(setting.shippingFee) : this.config.get<number>('shipping.fee', 150_000);
       const shippingFee = quote?.shippingBreakdown?.totalFee ?? defaultFee;
       const shippingDiscount = quote?.shippingBreakdown ? 0 : null;
@@ -235,6 +245,15 @@ export class OrdersService {
     }
 
     const order = await this.findOne(id);
+    if (source === 'WEB' && this.orderConfirmationEmail) {
+      try {
+        const result = await this.orderConfirmationEmail.send(order);
+        if (result !== 'sent') console.warn(`Order confirmation email skipped for ${order.code}: ${result}`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown error';
+        console.error(`Order confirmation email failed for ${order.code}: ${message}`);
+      }
+    }
     return await this.toOut(order);
   }
 

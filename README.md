@@ -116,6 +116,8 @@ Mở http://localhost:3000
 
 Danh mục và chi tiết sản phẩm lấy từ API/MySQL; checkout tạo đơn trong MySQL; trang đơn quản trị tải đơn và gửi thao tác xác nhận, thanh toán, huỷ, cập nhật vị trí, yêu cầu bổ sung và nhập đơn tại quầy qua API. `/track` tra cứu qua API bằng mã đơn và số điện thoại. Quản lý xe/tài xế và điều phối cũng dùng API/MySQL. Đăng nhập bằng tài khoản có quyền để truy cập API nhân viên. Màn tài xế chỉ xem được tuyến được phân công; danh sách đơn và thông báo của khách, dashboard, báo cáo, khách hàng và nhật ký dùng API/MySQL. Trang cài đặt chỉ hiển thị cấu hình backend; chỉnh biến môi trường cần khởi động lại backend.
 
+Sau khi khách đặt đơn trực tuyến, backend gửi email xác nhận đến email trong hồ sơ khách hàng nếu đã cấu hình `SMTP_USER` và `SMTP_PASS`. Email gồm mã đơn, sản phẩm, tổng tiền, thông tin giao hàng và link `/track` có gắn sẵn mã đơn; khách nhập số điện thoại đã dùng khi đặt hàng để tra cứu. Đặt `PUBLIC_APP_URL` thành URL công khai của website khi triển khai (nếu bỏ trống, backend dùng `PAYOS_FRONTEND_URL`, rồi `VERCEL_URL`). Lỗi email được ghi log và không làm mất đơn đã tạo.
+
 ### Kiểm tra backend
 ```bash
 cd backend && npm run build
@@ -238,3 +240,7 @@ Trong trang quản lý PayOS, đăng ký webhook HTTPS công khai trỏ đến `
 Các cơ sở dữ liệu đã có cần chạy thêm `database/migrations/028_payment_support.sql` để lưu yêu cầu hỗ trợ và ảnh đính kèm. Ảnh chỉ được truy cập qua API yêu cầu quyền xem đơn; ảnh tối đa 3 MB.
 
 Trước khi cập nhật backend có trường hết hạn thanh toán PayOS, chạy `database/migrations/029_payos_expiration.sql` trên cơ sở dữ liệu đã có. Migration thêm `orders.payos_expires_at`; nếu thiếu cột này, các API đọc đơn hàng và tuyến có thể trả lỗi máy chủ nội bộ. Cơ sở dữ liệu mới tạo từ `database/schema.sql` đã có cột này.
+
+Chạy `database/migrations/032_product_rating_sales.sql` trên cơ sở dữ liệu hiện có để thêm và điền điểm đánh giá/lượt mua đã lưu cho toàn bộ sản phẩm. Cơ sở dữ liệu mới tạo từ `database/schema.sql` đã có hai cột này; `database/seed.sql` cũng gán số liệu cho sản phẩm mẫu.
+
+Chạy `database/migrations/033_product_reviews.sql` để bật đánh giá sản phẩm. Chỉ khách hàng đăng nhập có sản phẩm trong đơn đã giao thành công mới gửi được đánh giá; mỗi sản phẩm trong mỗi đơn chỉ được đánh giá một lần. Ảnh đánh giá tải lên Cloudinary trong thư mục `reviews`.

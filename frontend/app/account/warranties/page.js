@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { Empty, Loading, Modal } from "@/components/ui";
-import { playTap, playSuccess } from "@/lib/audio-juice";
+import { playSuccess } from "@/lib/audio-juice";
 import { ShieldCheck, Wrench, Calendar, Phone, CheckCircle2 } from "lucide-react";
 
 const labels = {
@@ -141,7 +141,7 @@ export default function Warranties() {
                     className="btn secondary sm"
                     disabled={busy !== null}
                     onClick={() => {
-                      playTap(700, 0.03);
+
                       setConfirmation(item);
                     }}
                   >

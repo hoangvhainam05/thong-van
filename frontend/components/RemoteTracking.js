@@ -8,7 +8,7 @@ import { dateLabel, dateTime } from "@/lib/format";
 import { OrderBadge } from "@/components/ui";
 import RouteStrip from "@/components/RouteStrip";
 import Logistics3DSimulation from "./Logistics3DSimulation";
-import { playTap } from "@/lib/audio-juice";
+import { playRadarPing } from "@/lib/audio-juice";
 import {
   Truck,
   Clock,
@@ -19,6 +19,11 @@ import {
   ShieldCheck,
   FileCheck,
   ExternalLink,
+  Navigation,
+  Compass,
+  CheckCircle2,
+  AlertCircle,
+  Radio,
 } from "lucide-react";
 
 export default function RemoteTracking({ tracking, proofRequest, paymentRequest }) {
@@ -69,13 +74,19 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
   const time = (value) =>
     value ? new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—";
   const instructions = tracking.payment_instructions;
+  const distanceLabel = formatDistance(tracking.distance_remaining_km);
   const strip =
-    tracking.position == null
+    tracking.route_points?.length
+      ? tracking.route_points
+      : tracking.position == null
       ? []
       : Array.from({ length: tracking.total_stops }, (_, i) => ({
           seq: i + 1,
           me: i + 1 === tracking.position,
-          here: i === 0,
+          // Chỉ đưa xe lên tuyến sau khi đơn đã chuyển sang trạng thái đang giao.
+          // Nếu đánh dấu điểm đầu ở mọi trạng thái, đơn mới xếp lịch sẽ làm xe
+          // xuất hiện ngay tại điểm giao (đặc biệt dễ thấy khi tuyến có 1 điểm).
+          here: tracking.status === "OUT_FOR_DELIVERY" && i === 0,
           done: false,
         }));
 
@@ -84,7 +95,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
     setError("");
     try {
       const data = await api(proofRequest.path, proofRequest.options);
-      setProof(data.url);
+      setProof(data.images?.length ? data.images : (data.url ? [{ url: data.url }] : []));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -92,59 +103,81 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
     }
   }
 
+  const isLiveDelivery = tracking.status === "OUT_FOR_DELIVERY";
+
   return (
     <div className="two-col animate-pop-in">
       <div className="stack" style={{ gap: 20 }}>
-        {/* Main Status Panel */}
-        <section className="panel panel-pad stack" style={{ gap: 16 }}>
-          <div className="row between" style={{ alignItems: "flex-start" }}>
-            <div>
-              <div className="small muted">
-                Đơn <b>{tracking.code}</b> · Giao ngày {dateLabel(tracking.delivery_date)} · Khung hẹn {tracking.time_window}
+        {/* Main Status Panel with Game HUD / Tactical Styling */}
+        <section
+          className="panel panel-pad stack"
+          style={{
+            gap: 16,
+            position: "relative",
+            overflow: "hidden",
+            boxShadow: "0 8px 26px -4px rgba(15, 23, 42, 0.08)",
+          }}
+        >
+          {isLiveDelivery && <div className="radar-ping-ring" />}
+
+          <div className="tracking-head-row">
+            <div className="tracking-head-content">
+              <div className="tracking-head-meta">
+                <span className="small muted">
+                  Đơn <b>{tracking.code}</b> · Giao ngày {dateLabel(tracking.delivery_date)} · Khung hẹn {tracking.time_window}
+                </span>
               </div>
-              <h2 style={{ fontSize: 24, marginTop: 6, color: "var(--ink)" }}>{tracking.message}</h2>
+              {!isLiveDelivery && (
+                <h2 className="tracking-head-title">
+                  {tracking.message}
+                </h2>
+              )}
             </div>
-            <OrderBadge status={tracking.status} />
+            <div className="tracking-head-badge">
+              <OrderBadge status={tracking.status} />
+            </div>
           </div>
 
           {tracking.position != null && (
             <>
-              <div className="kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
-                <div className="kpi" style={{ borderColor: "var(--signal)", background: "var(--signal-soft)" }}>
-                  <div className="label">Vị trí của bạn</div>
-                  <div className="value" style={{ color: "var(--signal-deep)" }}>
-                    #{tracking.position}
-                    <span className="muted" style={{ fontSize: 15, fontWeight: 600 }}>
-                      {" "}/ {tracking.total_stops} điểm
-                    </span>
+              {/* Delivery estimate */}
+              <div
+                className="kpis"
+                style={{
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  position: "relative",
+                  zIndex: 2,
+                }}
+              >
+                {distanceLabel && (
+                  <div className="kpi modern-kpi">
+                    <div className="label">Quãng đường còn lại</div>
+                    <div className="value" style={{ fontSize: 20, color: "var(--road)" }}>{distanceLabel}</div>
+                    <div className="tiny muted">từ vị trí xe ước tính</div>
                   </div>
-                </div>
-                <div className="kpi">
-                  <div className="label">Còn trước bạn</div>
-                  <div className="value" style={{ color: "var(--road)" }}>
-                    {tracking.stops_before} điểm
-                  </div>
-                </div>
-                <div className="kpi">
+                )}
+
+                <div className="kpi modern-kpi">
                   <div className="label">Dự kiến xe tới</div>
-                  <div className="value" style={{ fontSize: 19 }}>
+                  <div className="value" style={{ fontSize: 18, color: "var(--ink)" }}>
                     {time(tracking.eta_start)} – {time(tracking.eta_end)}
                   </div>
                 </div>
               </div>
 
-              <div className="row between" style={{ margin: "14px 0 6px" }}>
+              {/* Delivery Waypoint Switcher */}
+              <div className="tracking-switcher-row">
                 <span className="small muted row" style={{ gap: 6, alignItems: "center" }}>
                   <Truck size={15} color="var(--signal)" />
                   <b>Hành trình giao hàng</b>
                 </span>
-                <div className="hud-pill-group">
+                <div className="hud-pill-group game-seg">
                   <button
                     type="button"
                     className={`hud-pill ${!view3D ? "on" : ""}`}
                     onClick={() => {
                       setView3D(false);
-                      playTap(700, 0.03);
+
                     }}
                   >
                     🚚 Tuyến đường
@@ -154,7 +187,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                     className={`hud-pill ${view3D ? "on" : ""}`}
                     onClick={() => {
                       setView3D(true);
-                      playTap(900, 0.03);
+                      playRadarPing();
                     }}
                   >
                     🌐 Sa bàn 3D
@@ -163,12 +196,41 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
               </div>
 
               {view3D ? (
-                <div style={{ marginTop: 8 }}>
-                  <Logistics3DSimulation height={300} showControls={true} />
+                <div
+                  style={{
+                    marginTop: 8,
+                    borderRadius: "var(--r-lg)",
+                    overflow: "hidden",
+                    border: "1px solid rgba(15, 23, 42, 0.12)",
+                  }}
+                >
+                  <Logistics3DSimulation
+                    height={320}
+                    showControls={true}
+                    routePoints={strip}
+                    vehiclePositionLabel={tracking.vehicle_position_label}
+                    distanceRemainingKm={tracking.distance_remaining_km}
+                    etaStart={tracking.eta_start}
+                    etaEnd={tracking.eta_end}
+                  />
                 </div>
               ) : (
-                <RouteStrip strip={strip} />
+                <RouteStrip strip={strip} deliveryStatus={tracking.status} />
               )}
+
+              <div className="route-distance-note" role="status">
+                <span className="route-distance-dot" aria-hidden="true" />
+                <div>
+                  <b>
+                    {distanceLabel
+                      ? `Từ ${tracking.vehicle_position_label || "vị trí xe"} đến điểm giao của bạn còn ${distanceLabel}`
+                      : `${tracking.vehicle_position_label || "Vị trí xe"} · Chưa có dữ liệu quãng đường cho tuyến này`}
+                  </b>
+                  <div className="small muted">
+                    Dự kiến giao {time(tracking.eta_start)}–{time(tracking.eta_end)} · Vị trí xe ước tính theo điểm giao đã xác nhận, không phải GPS.
+                  </div>
+                </div>
+              </div>
 
               {!tracking.route_locked && (
                 <div className="notice warn">
@@ -189,16 +251,28 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
 
           {tracking.proof_available && (
             <div className="stack-sm" style={{ marginTop: 10 }}>
-              <button className="btn secondary row" style={{ gap: 8 }} disabled={busy} onClick={showProof}>
+              <button
+                className="btn secondary row btn-tactile"
+                style={{ gap: 8 }}
+                disabled={busy}
+                onClick={showProof}
+              >
                 <FileCheck size={16} />
                 <span>Xem ảnh bàn giao nghiệm thu</span>
               </button>
-              {proof && (
-                <a href={proof} target="_blank" rel="noreferrer" className="small row" style={{ gap: 6, color: "var(--road)" }}>
-                  <span>Mở ảnh bàn giao (liên kết có hạn 5 phút)</span>
+              {proof?.map((image, index) => (
+                <a
+                  key={image.url}
+                  href={image.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="small row"
+                  style={{ gap: 6, color: "var(--road)" }}
+                >
+                  <span>Mở ảnh minh chứng {proof.length > 1 ? index + 1 : ""} (liên kết có hạn 5 phút)</span>
                   <ExternalLink size={13} />
                 </a>
-              )}
+              ))}
               {error && <div className="notice bad">{error}</div>}
             </div>
           )}
@@ -211,7 +285,11 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
             <h3>Sản phẩm trong đơn</h3>
           </div>
           {tracking.items?.map((item, i) => (
-            <div key={i} className="row between small" style={{ padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}>
+            <div
+              key={i}
+              className="row between small"
+              style={{ padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}
+            >
               <span>
                 <b>{item.name}</b> × {item.quantity}
                 {tracking.status === "DELIVERED" && (
@@ -237,7 +315,9 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
           <div className="divider" />
           <div className="row between">
             <b>Tổng cộng</b>
-            <b className="price" style={{ fontSize: 18 }}>{vnd(tracking.total)}</b>
+            <b className="price" style={{ fontSize: 18 }}>
+              {vnd(tracking.total)}
+            </b>
           </div>
         </section>
 
@@ -262,7 +342,11 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
           </div>
           {tracking.history?.length ? (
             tracking.history.map((event) => (
-              <div key={event.id} className="small" style={{ padding: "6px 0", borderBottom: "1px solid var(--line-soft)" }}>
+              <div
+                key={event.id}
+                className="small"
+                style={{ padding: "6px 0", borderBottom: "1px solid var(--line-soft)" }}
+              >
                 <b>{event.label}</b> · <span className="muted">{dateTime(event.at)}</span>
                 {event.note && <div className="muted">{event.note}</div>}
               </div>
@@ -341,7 +425,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                   <p className="small muted">
                     Nếu đã chuyển khoản theo hướng dẫn cũ, liên hệ cửa hàng để đối soát trước khi tạo mã mới.
                   </p>
-                  <button className="btn" disabled={paymentBusy} onClick={loadPayment}>
+                  <button className="btn btn-tactile" disabled={paymentBusy} onClick={loadPayment}>
                     Tạo mã QR thanh toán
                   </button>
                 </>
@@ -352,7 +436,15 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                   <p className="small muted">
                     Quét mã bằng ứng dụng ngân hàng để thanh toán {vnd(tracking.total)}.
                   </p>
-                  <div style={{ background: "#fff", padding: 16, borderRadius: 12, alignSelf: "center", boxShadow: "0 4px 14px rgba(0,0,0,0.06)" }}>
+                  <div
+                    style={{
+                      background: "#fff",
+                      padding: 16,
+                      borderRadius: 12,
+                      alignSelf: "center",
+                      boxShadow: "0 4px 14px rgba(0,0,0,0.06)",
+                    }}
+                  >
                     <QRCodeSVG value={paymentLink.qrCode} size={200} title="Mã QR thanh toán PayOS" />
                   </div>
                   {paymentLink.expiresAt && (
@@ -368,23 +460,40 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
               )}
               {paymentLink?.details && (
                 <div className="stack-sm small">
-                  <div>Ngân hàng: <b>{paymentLink.details.bankCode}</b></div>
-                  <div>Số tài khoản: <b>{paymentLink.details.accountNumber}</b></div>
-                  {paymentLink.accountName && <div>Chủ tài khoản: <b>{paymentLink.accountName}</b></div>}
-                  <div>Số tiền: <b>{vnd(tracking.total)}</b></div>
-                  <div>Nội dung chuyển khoản: <b>{paymentLink.details.transferContent}</b></div>
+                  <div>
+                    Ngân hàng: <b>{paymentLink.details.bankCode}</b>
+                  </div>
+                  <div>
+                    Số tài khoản: <b>{paymentLink.details.accountNumber}</b>
+                  </div>
+                  {paymentLink.accountName && (
+                    <div>
+                      Chủ tài khoản: <b>{paymentLink.accountName}</b>
+                    </div>
+                  )}
+                  <div>
+                    Số tiền: <b>{vnd(tracking.total)}</b>
+                  </div>
+                  <div>
+                    Nội dung chuyển khoản: <b>{paymentLink.details.transferContent}</b>
+                  </div>
                   <p className="muted">Nhập đúng số tiền và nội dung để hệ thống đối soát tự động.</p>
                 </div>
               )}
               {paymentLink?.checkoutUrl && (
-                <a className="btn secondary" href={paymentLink.checkoutUrl} target="_blank" rel="noreferrer">
+                <a
+                  className="btn secondary btn-tactile"
+                  href={paymentLink.checkoutUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   Mở trang thanh toán PayOS
                 </a>
               )}
               {paymentError && (
                 <>
                   <div className="notice bad">{paymentError}</div>
-                  <button className="btn secondary" disabled={paymentBusy} onClick={loadPayment}>
+                  <button className="btn secondary btn-tactile" disabled={paymentBusy} onClick={loadPayment}>
                     Thử lại
                   </button>
                 </>
@@ -403,11 +512,21 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
             <h3>Hướng dẫn chuyển khoản</h3>
             {instructions?.configured ? (
               <>
-                <div>Ngân hàng: <b>{instructions.bank_name}</b></div>
-                <div>Tên tài khoản: <b>{instructions.account_name}</b></div>
-                <div>Số tài khoản: <b>{instructions.account_number}</b></div>
-                <div>Số tiền: <b>{vnd(instructions.amount)}</b></div>
-                <div>Nội dung: <b>{instructions.transfer_content}</b></div>
+                <div>
+                  Ngân hàng: <b>{instructions.bank_name}</b>
+                </div>
+                <div>
+                  Tên tài khoản: <b>{instructions.account_name}</b>
+                </div>
+                <div>
+                  Số tài khoản: <b>{instructions.account_number}</b>
+                </div>
+                <div>
+                  Số tiền: <b>{vnd(instructions.amount)}</b>
+                </div>
+                <div>
+                  Nội dung: <b>{instructions.transfer_content}</b>
+                </div>
               </>
             ) : (
               <div className="notice warn">Cửa hàng chưa cấu hình thông tin nhận chuyển khoản.</div>
@@ -417,4 +536,10 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
       </aside>
     </div>
   );
+}
+
+function formatDistance(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  if (value < 1) return `${Math.round(value * 1000)} m`;
+  return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(value)} km`;
 }

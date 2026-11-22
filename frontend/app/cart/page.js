@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { vnd } from "@/lib/format";
 import Art from "@/components/Art";
 import { Empty, Loading } from "@/components/ui";
-import { playTap } from "@/lib/audio-juice";
+
 import { ArrowRight, Trash2, Truck, ShieldCheck, Wrench } from "lucide-react";
 
 function CartProductImage({ product }) {
@@ -66,65 +66,69 @@ export default function CartPage() {
             <span className="small muted">Đã chọn {selectedLines.length}/{lines.length} sản phẩm</span>
           </div>
           {lines.map((l) => (
-            <div key={l.productId} className="row" style={{ padding: 16, borderBottom: "1px solid var(--line-soft)", alignItems: "flex-start", background: selectedIdSet.has(String(l.productId)) ? "var(--paper)" : "var(--ground)" }}>
-              <label className="check" style={{ width: 44, minWidth: 44, height: 44, flex: "none", justifyContent: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={selectedIdSet.has(String(l.productId))}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    setSelectedProductIds((current) => {
-                      const next = new Set(current ?? lines.map((line) => String(line.productId)));
-                      if (checked) next.add(String(l.productId));
-                      else next.delete(String(l.productId));
-                      return [...next];
-                    });
-                  }}
-                  aria-label={`Chọn ${l.p.name} để thanh toán`}
-                />
-              </label>
-              <Link href={`/products/${l.p.id}`} aria-label={`Xem chi tiết ${l.p.name}`} style={{ width: 72, height: 72, background: "var(--ground)", borderRadius: 8, display: "grid", placeItems: "center", color: "var(--road)", flex: "none", overflow: "hidden" }}>
+            <div key={l.productId} className="cart-item-row" style={{ background: selectedIdSet.has(String(l.productId)) ? "var(--paper)" : "var(--ground)" }}>
+              <div className="cart-item-select">
+                <label className="check" style={{ width: 44, minWidth: 44, height: 44, flex: "none", justifyContent: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedIdSet.has(String(l.productId))}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setSelectedProductIds((current) => {
+                        const next = new Set(current ?? lines.map((line) => String(line.productId)));
+                        if (checked) next.add(String(l.productId));
+                        else next.delete(String(l.productId));
+                        return [...next];
+                      });
+                    }}
+                    aria-label={`Chọn ${l.p.name} để thanh toán`}
+                  />
+                </label>
+              </div>
+              <Link href={`/products/${l.p.id}`} aria-label={`Xem chi tiết ${l.p.name}`} className="cart-item-img">
                 <CartProductImage product={l.p} />
               </Link>
-              <div className="grow stack-sm">
-                <Link href={`/products/${l.p.id}`} className="strong">{l.p.name}</Link>
+              <div className="cart-item-info">
+                <Link href={`/products/${l.p.id}`} className="strong cart-item-title">{l.p.name}</Link>
                 <span className="small muted">{l.p.install ? `Lắp đặt ~${l.p.install} phút/sản phẩm` : "Không cần lắp đặt"}</span>
-                <div className="row" style={{ gap: 10, alignItems: "center" }}>
-                  <div className="seg">
+                <div className="cart-item-bottom">
+                  <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                    <div className="seg">
+                      <button
+                        onClick={() => {
+
+                          actions.setCartQty(l.productId, l.qty - 1);
+                        }}
+                        aria-label="Giảm"
+                      >
+                        −
+                      </button>
+                      <button style={{ minWidth: 36, cursor: "default", fontWeight: 700 }}>{l.qty}</button>
+                      <button
+                        onClick={() => {
+
+                          actions.setCartQty(l.productId, Math.min(l.qty + 1, l.p.stock));
+                        }}
+                        aria-label="Tăng"
+                      >
+                        +
+                      </button>
+                    </div>
                     <button
+                      className="btn ghost sm row"
+                      style={{ gap: 4, color: "var(--stop)", padding: "4px 8px" }}
                       onClick={() => {
-                        playTap(700, 0.03);
-                        actions.setCartQty(l.productId, l.qty - 1);
+
+                        actions.setCartQty(l.productId, 0);
                       }}
-                      aria-label="Giảm"
                     >
-                      −
-                    </button>
-                    <button style={{ minWidth: 40, cursor: "default", fontWeight: 700 }}>{l.qty}</button>
-                    <button
-                      onClick={() => {
-                        playTap(750, 0.03);
-                        actions.setCartQty(l.productId, Math.min(l.qty + 1, l.p.stock));
-                      }}
-                      aria-label="Tăng"
-                    >
-                      +
+                      <Trash2 size={14} />
+                      <span className="hide-xs">Xoá</span>
                     </button>
                   </div>
-                  <button
-                    className="btn ghost sm row"
-                    style={{ gap: 4, color: "var(--stop)" }}
-                    onClick={() => {
-                      playTap(600, 0.03);
-                      actions.setCartQty(l.productId, 0);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Xoá</span>
-                  </button>
+                  <div className="price cart-item-price">{vnd(l.p.price * l.qty)}</div>
                 </div>
               </div>
-              <div className="price nowrap" style={{ fontSize: 18 }}>{vnd(l.p.price * l.qty)}</div>
             </div>
           ))}
         </div>
@@ -155,7 +159,7 @@ export default function CartPage() {
               style={{ gap: 8, justifyContent: "center" }}
               disabled={!selectedLines.length}
               onClick={() => {
-                playTap(850, 0.04);
+
                 const params = new URLSearchParams({ items: JSON.stringify(selectedLines.map((line) => line.productId)) });
                 const checkoutPath = `/checkout?${params.toString()}`;
                 router.push(user ? checkoutPath : `/login?next=${encodeURIComponent(checkoutPath)}`);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Loading } from "@/components/ui";
+import { Loading, Notice } from "@/components/ui";
 
 function Settings() {
   const [data, setData] = useState(null);
@@ -106,8 +106,8 @@ function Settings() {
         title="Cài đặt hệ thống"
         sub="Quản lý chính sách phí giao hàng, tham số tối ưu lộ trình xe và thông tin thanh toán lưu trong cơ sở dữ liệu."
       />
-      {error && <div className="notice bad" role="alert">{error}</div>}
-      {message && <div className="notice ok" role="status">{message}</div>}
+      {error && <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}
+      {message && <Notice tone="ok" autoDismiss={3000} onDismiss={() => setMessage("")}>{message}</Notice>}
 
       {!form ? (
         !error && <Loading />

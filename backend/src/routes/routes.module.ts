@@ -14,9 +14,10 @@ import { RoadMatrixService } from '../optimization/road-matrix.service';
 import { DeliveryProofService } from './delivery-proof.service';
 import { RoutesController } from './routes.controller';
 import { RoutesService } from './routes.service';
+import { OrdersModule } from '../orders/orders.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([
+  imports: [OrdersModule, TypeOrmModule.forFeature([
     DeliveryRoute,
     DeliveryStop,
     Driver,

@@ -8,7 +8,8 @@ import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import Art from "@/components/Art";
-import { Field, Modal } from "@/components/ui";
+import { Field, Modal, Notice } from "@/components/ui";
+import CategoryCombobox from "@/components/CategoryCombobox";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { createProductWorkbook, readProductWorkbook } from "@/lib/product-excel";
 
@@ -251,11 +252,11 @@ function ProductImageCropModal({ source, onCancel, onSave }) {
 
   return <Modal title="Chỉnh sửa ảnh sản phẩm" onClose={onCancel} footer={<>
     <button type="button" className="btn secondary" onClick={onCancel}>Huỷ</button>
-    {typeof source !== "string" && <button type="button" className="btn secondary" onClick={useOriginal}>Dùng ảnh gốc</button>}
+    {typeof source !== "string" && <button type="button" className="btn secondary" onClick={useOriginal}>Giữ ảnh gốc</button>}
     <button type="button" className="btn" disabled={!image} onClick={saveCrop}>Cắt ảnh & lưu</button>
   </>}>
     <div className="product-crop-editor">
-      <p className="small muted">Kéo chuột trên ảnh để vẽ vùng chữ nhật cần giữ; phần tối bên ngoài sẽ bị cắt. Chọn “Di chuyển ảnh” để căn lại ảnh trước khi cắt.</p>
+      <p className="small muted">Bạn có thể giữ nguyên ảnh gốc hoặc cắt ảnh theo vùng muốn giữ. Kéo chuột trên ảnh để chọn vùng cắt; chọn “Di chuyển ảnh” để căn lại ảnh trước khi cắt.</p>
       {image && <div className="product-crop-modes">
         <button type="button" className={`btn secondary${dragMode === "crop" ? " is-active" : ""}`} aria-pressed={dragMode === "crop"} onClick={() => setDragMode("crop")}>Chọn vùng cắt</button>
         <button type="button" className={`btn secondary${dragMode === "move" ? " is-active" : ""}`} aria-pressed={dragMode === "move"} onClick={() => setDragMode("move")}>Di chuyển ảnh</button>
@@ -268,7 +269,11 @@ function ProductImageCropModal({ source, onCancel, onSave }) {
         }} /> : <span>{error || "Đang mở ảnh…"}</span>}
         {image && selection.width > 0 && selection.height > 0 && <div className="product-crop-selection" aria-hidden="true" style={{ left: `${selection.x / CROP_SIZE * 100}%`, top: `${selection.y / CROP_SIZE * 100}%`, width: `${selection.width / CROP_SIZE * 100}%`, height: `${selection.height / CROP_SIZE * 100}%` }} />}
       </div>
-      {error && image && <div className="notice bad" role="alert">{error}</div>}
+      {error && image && (
+        <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>
+          {error}
+        </Notice>
+      )}
       {image && <>
         <div className="product-crop-tools">
           <button type="button" className="btn secondary" aria-label="Xoay trái 90 độ" onClick={() => rotate(-90)}><RotateCcw size={18} /> Xoay trái</button>
@@ -283,32 +288,6 @@ function ProductImageCropModal({ source, onCancel, onSave }) {
   </Modal>;
 }
 
-function CategorySelect({ categories, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef(null);
-  const options = [{ id: "", name: "Mọi danh mục" }, ...categories];
-  const selected = options.find((option) => option.id === value) || options[0];
-  useEffect(() => {
-    const close = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-  const move = (direction) => {
-    const current = Math.max(0, options.findIndex((option) => option.id === value));
-    const next = options[(current + direction + options.length) % options.length];
-    onChange(next.id);
-  };
-  return <div className={`category-select ${open ? "is-open" : ""}`} ref={root}>
-    <button type="button" className="input category-select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((state) => !state)} onKeyDown={(event) => {
-      if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); if (!open) setOpen(true); else move(event.key === "ArrowDown" ? 1 : -1); }
-      if (event.key === "Escape") setOpen(false);
-    }}><span>{selected.name}</span><span className="category-select-chevron" aria-hidden="true">⌄</span></button>
-    {open && <div className="category-select-menu" role="listbox" aria-label="Lọc theo danh mục">
-      {options.map((option) => <button type="button" key={option.id || "all"} role="option" aria-selected={value === option.id} className="category-select-option" onClick={() => { onChange(option.id); setOpen(false); }}><span>{option.name}</span>{value === option.id && <span className="category-select-check" aria-hidden="true">✓</span>}</button>)}
-    </div>}
-  </div>;
-}
-
 function Products() {
   const { state, actions } = useStore();
   const { categories, error: categoryError, reload: reloadCategories } = useCategories();
@@ -316,6 +295,12 @@ function Products() {
   const [categoryName, setCategoryName] = useState("");
   const [categoryEdit, setCategoryEdit] = useState(null);
   const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryModalError, setCategoryModalError] = useState("");
+  const [categoryModalErrorKey, setCategoryModalErrorKey] = useState(0);
+  const [confirmDeleteCategory, setConfirmDeleteCategory] = useState(null);
+  const [deletingCategory, setDeletingCategory] = useState(false);
+  const [confirmDeleteProduct, setConfirmDeleteProduct] = useState(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState(null);
@@ -401,20 +386,66 @@ function Products() {
     }
   };
   const saveCategory = async () => {
-    if (!categoryName.trim()) { setConnectionError("Vui lòng nhập tên danh mục."); return; }
+    if (!categoryName.trim()) {
+      setCategoryModalError("Vui lòng nhập tên danh mục.");
+      setCategoryModalErrorKey(Date.now());
+      return;
+    }
     setCategorySaving(true);
     try {
       await api(categoryEdit ? `/api/categories/${encodeURIComponent(categoryEdit.id)}` : "/api/categories", { method: categoryEdit ? "PATCH" : "POST", body: { name: categoryName.trim() }, token });
-      await reloadCategories(); setCategoryName(""); setCategoryEdit(null); setConnectionError("");
-    } catch (error) { setConnectionError(error.message); }
-    finally { setCategorySaving(false); }
+      await reloadCategories();
+      setCategoryName("");
+      setCategoryEdit(null);
+      setCategoryModalError("");
+    } catch (error) {
+      setCategoryModalError(error.message);
+      setCategoryModalErrorKey(Date.now());
+    } finally {
+      setCategorySaving(false);
+    }
   };
-  const deleteCategory = async (category) => {
-    if (!window.confirm(`Xóa danh mục “${category.name}”?`)) return;
+  const requestDeleteCategory = (category) => {
+    const prodCount = (state.products || []).filter((p) => p.category === category.id).length;
+    setConfirmDeleteCategory({ ...category, count: prodCount });
+  };
+  const executeDeleteCategory = async () => {
+    if (!confirmDeleteCategory) return;
+    setDeletingCategory(true);
     try {
-      await api(`/api/categories/${encodeURIComponent(category.id)}`, { method: "DELETE", token });
-      await reloadCategories(); if (cat === category.id) setCat(""); setConnectionError("");
-    } catch (error) { setConnectionError(error.message); }
+      await api(`/api/categories/${encodeURIComponent(confirmDeleteCategory.id)}`, { method: "DELETE", token });
+      await reloadCategories();
+      await actions.loadProducts(token);
+      if (cat === confirmDeleteCategory.id) setCat("");
+      setCategoryModalError("");
+      setConfirmDeleteCategory(null);
+    } catch (error) {
+      setCategoryModalError(error.message);
+      setCategoryModalErrorKey(Date.now());
+      setConfirmDeleteCategory(null);
+    } finally {
+      setDeletingCategory(false);
+    }
+  };
+  const requestDeleteProduct = (p) => {
+    setConfirmDeleteProduct(p);
+  };
+  const executeDeleteProduct = async () => {
+    if (!confirmDeleteProduct) return;
+    setDeletingProduct(true);
+    try {
+      const ok = await actions.deleteProduct(confirmDeleteProduct.id);
+      if (ok) {
+        if (edit?.id === confirmDeleteProduct.id) {
+          setEdit(null);
+          setImageFiles([]);
+          setCropQueue([]);
+        }
+        setConfirmDeleteProduct(null);
+      }
+    } finally {
+      setDeletingProduct(false);
+    }
   };
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
   const acceptCroppedImage = (file) => {
@@ -478,11 +509,20 @@ function Products() {
     <>
       <PageHead title="Sản phẩm" sub="Thể tích và thời gian lắp đặt được dùng để tính sức chứa xe và giờ giao.">
         <input className="input" style={{ width: 220 }} placeholder="Tìm tên hoặc mã" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm sản phẩm" />
-        <CategorySelect categories={categories} value={cat} onChange={setCat} />
+        <CategoryCombobox categories={categories} value={cat} onChange={setCat} includeAll allLabel="Mọi danh mục" />
         <button className="btn secondary" disabled={!connected} onClick={() => setManagingCategories(true)}>Quản lý danh mục</button>
         <button className="btn" disabled={!connected || !categories.length} onClick={() => { setImageFiles([]); setCropQueue([]); setFormError(""); setEdit({ ...EMPTY, category: categories[0]?.id || "" }); }}>Thêm sản phẩm</button>
       </PageHead>
-      {(connectionError || categoryError) && <div className="notice bad" style={{ marginBottom: 14 }}>{connectionError || categoryError}</div>}
+      {(connectionError || categoryError) && (
+        <Notice
+          tone="bad"
+          autoDismiss={3000}
+          onDismiss={() => setConnectionError("")}
+          style={{ marginBottom: 14 }}
+        >
+          {connectionError || categoryError}
+        </Notice>
+      )}
       <div className="panel table-wrap">
         <table className="table">
           <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th className="num">Giá nhập</th><th className="num">Giá bán</th><th className="num">Tồn kho</th><th className="num">Thể tích</th><th className="num">Lắp đặt</th><th>Trạng thái</th><th></th></tr></thead>
@@ -503,8 +543,41 @@ function Products() {
                 <td className="num">{p.install ? `${p.install} phút` : "—"}</td>
                 <td>{p.active ? <span className="badge ok">Đang bán</span> : <span className="badge">Đã ẩn</span>}</td>
                 <td className="nowrap">
-                  <button className="btn ghost sm" disabled={!connected} onClick={() => { setImageFiles([]); setCropQueue([]); setFormError(""); setEdit({ ...p }); }}>Sửa</button>
-                  <button className="btn ghost sm" disabled={!connected} onClick={() => actions.toggleProduct(p.id)}>{p.active ? "Ẩn" : "Mở bán"}</button>
+                  <button
+                    className="btn secondary sm"
+                    style={{ marginRight: 6, fontWeight: 600, padding: "4px 10px" }}
+                    disabled={!connected}
+                    onClick={() => {
+                      setImageFiles([]);
+                      setCropQueue([]);
+                      setFormError("");
+                      setEdit({ ...p });
+                    }}
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    className="btn ghost sm"
+                    style={{ marginRight: 6, fontWeight: 600, padding: "4px 10px" }}
+                    disabled={!connected}
+                    onClick={() => actions.toggleProduct(p.id)}
+                  >
+                    {p.active ? "Ẩn" : "Mở bán"}
+                  </button>
+                  <button
+                    className="btn sm"
+                    style={{
+                      background: "var(--stop-soft)",
+                      borderColor: "rgba(220, 38, 38, 0.25)",
+                      color: "var(--stop-deep)",
+                      fontWeight: 600,
+                      padding: "4px 10px",
+                    }}
+                    disabled={!connected}
+                    onClick={() => requestDeleteProduct(p)}
+                  >
+                    Xóa
+                  </button>
                 </td>
               </tr>
             ))}
@@ -517,7 +590,11 @@ function Products() {
         <button className="btn secondary" disabled={importing} onClick={() => { setImportRows(null); setImportError(""); }}>Đóng</button>
         <button className="btn" disabled={importing || !importRows.some((row) => row.status === "ready")} onClick={importProducts}>{importing ? "Đang nhập…" : "Nhập các dòng hợp lệ"}</button>
       </>}>
-        {importError && <div className="notice bad" role="alert">{importError}</div>}
+        {importError && (
+          <Notice tone="bad" autoDismiss={3000} onDismiss={() => setImportError("")}>
+            {importError}
+          </Notice>
+        )}
         <p className="small muted">SKU do hệ thống tự tạo. Ảnh không nằm trong file Excel và có thể bổ sung sau. Danh mục nhập theo tên hoặc mã; chỉ dòng hợp lệ được gửi.</p>
         <div className="table-wrap" style={{ maxHeight: "55vh", overflow: "auto" }}><table className="table"><thead><tr><th>Dòng</th><th>Tên sản phẩm</th><th>Danh mục</th><th className="num">Giá bán</th><th>Trạng thái</th></tr></thead>
           <tbody>{importRows.map((row) => <tr key={row.rowNumber}>
@@ -557,30 +634,98 @@ function Products() {
       )}
 
       {managingCategories && (
-        <Modal title="Quản lý danh mục" onClose={() => setManagingCategories(false)} footer={<button className="btn secondary" onClick={() => setManagingCategories(false)}>Đóng</button>}>
-          {connectionError && <div className="notice bad" role="alert">{connectionError}</div>}
+        <Modal
+          title="Quản lý danh mục"
+          onClose={() => {
+            setManagingCategories(false);
+            setCategoryModalError("");
+          }}
+          footer={<button className="btn secondary" onClick={() => setManagingCategories(false)}>Đóng</button>}
+        >
+          {categoryModalError && (
+            <Notice
+              key={categoryModalErrorKey}
+              tone="bad"
+              autoDismiss={3000}
+              onDismiss={() => setCategoryModalError("")}
+            >
+              {categoryModalError}
+            </Notice>
+          )}
           <div className="row" style={{ marginBottom: 16 }}>
             <input className="input" aria-label="Tên danh mục" placeholder="Tên danh mục" value={categoryName} onChange={(e) => setCategoryName(e.target.value)} />
             <button className="btn" disabled={categorySaving} onClick={saveCategory}>{categoryEdit ? "Lưu" : "Thêm"}</button>
             {categoryEdit && <button className="btn secondary" onClick={() => { setCategoryEdit(null); setCategoryName(""); }}>Huỷ sửa</button>}
           </div>
-          <div className="table-wrap"><table className="table"><thead><tr><th>Danh mục</th><th></th></tr></thead><tbody>
-            {categories.map((c) => <tr key={c.id}><td>{c.name}</td><td className="nowrap"><button className="btn ghost sm" onClick={() => { setCategoryEdit(c); setCategoryName(c.name); }}>Sửa</button><button className="btn ghost sm" onClick={() => deleteCategory(c)}>Xóa</button></td></tr>)}
+          <div className="table-wrap"><table className="table"><thead><tr><th>Danh mục</th><th style={{ textAlign: "right" }}>Thao tác</th></tr></thead><tbody>
+            {categories.map((c) => (
+              <tr key={c.id}>
+                <td style={{ fontWeight: 600, color: "var(--ink)", fontSize: 14 }}>{c.name}</td>
+                <td className="nowrap" style={{ textAlign: "right" }}>
+                  <button
+                    type="button"
+                    className="btn secondary sm"
+                    style={{ marginRight: 6, fontWeight: 600, padding: "4px 10px" }}
+                    onClick={() => {
+                      setCategoryEdit(c);
+                      setCategoryName(c.name);
+                    }}
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    style={{
+                      background: "var(--stop-soft)",
+                      borderColor: "rgba(220, 38, 38, 0.25)",
+                      color: "var(--stop-deep)",
+                      fontWeight: 600,
+                      padding: "4px 10px",
+                    }}
+                    onClick={() => requestDeleteCategory(c)}
+                  >
+                    Xóa
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody></table></div>
         </Modal>
       )}
       {edit && (
         <Modal wide title={edit.id ? "Sửa sản phẩm" : "Thêm sản phẩm"} onClose={() => { if (!saving) setEdit(null); }}
           footer={<>
-            {formError && <div className="notice bad product-form-error" role="alert">{formError}</div>}
+            {formError && (
+              <Notice
+                tone="bad"
+                className="product-form-error"
+                autoDismiss={3000}
+                onDismiss={() => setFormError("")}
+              >
+                {formError}
+              </Notice>
+            )}
             <div className="product-form-footer">
-              {!edit.id && <div className="product-excel-actions">
-                <button type="button" className="btn secondary" disabled={saving} onClick={() => downloadProductTemplate(categories)}>Tải file Excel mẫu</button>
-                <label className={`btn secondary${!connected || importing ? " disabled" : ""}`} aria-disabled={!connected || importing}>
-                  Nhập từ Excel
-                  <input type="file" accept=".xlsx" disabled={!connected || importing} style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) readImportFile(file); }} />
-                </label>
-              </div>}
+              {!edit.id ? (
+                <div className="product-excel-actions">
+                  <button type="button" className="btn secondary" disabled={saving} onClick={() => downloadProductTemplate(categories)}>Tải file Excel mẫu</button>
+                  <label className={`btn secondary${!connected || importing ? " disabled" : ""}`} aria-disabled={!connected || importing}>
+                    Nhập từ Excel
+                    <input type="file" accept=".xlsx" disabled={!connected || importing} style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) readImportFile(file); }} />
+                  </label>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  style={{ color: "var(--stop)", marginRight: "auto" }}
+                  disabled={saving || deletingProduct}
+                  onClick={() => requestDeleteProduct(edit)}
+                >
+                  Xóa sản phẩm này
+                </button>
+              )}
               <div className="row product-form-actions">
                 <button className="btn secondary" disabled={saving} onClick={() => { setEdit(null); setImageFiles([]); setCropQueue([]); }}>Huỷ</button>
                 <button className="btn" disabled={saving} onClick={save}>{saving ? "Đang tải ảnh và lưu…" : "Lưu sản phẩm"}</button>
@@ -591,7 +736,13 @@ function Products() {
             <Field label="Tên sản phẩm" full><input className="input" value={edit.name} onChange={set("name")} /></Field>
             <Field label="Hãng"><input className="input" value={edit.brand} onChange={set("brand")} /></Field>
             <Field label="Danh mục">
-              <select className="input" value={edit.category} onChange={set("category")}>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <CategoryCombobox
+                categories={categories}
+                value={edit.category}
+                onChange={(catId) => setEdit((prev) => ({ ...prev, category: catId }))}
+                placeholder="Chọn danh mục"
+                full
+              />
             </Field>
             <Field label="Giá nhập (₫)" hint="Để trống nếu chưa biết"><input className="input" type="number" min="0" step="1" value={edit.costPrice ?? ""} onChange={set("costPrice")} /></Field>
             <Field label="Giá bán (₫)"><input className="input" type="number" min="0" step="10000" value={edit.price ?? ""} onChange={set("price")} placeholder="Nhập giá bán" /></Field>
@@ -611,19 +762,19 @@ function Products() {
               <div className="stack-sm">
                 <label className="product-image-picker">
                   <span className="btn secondary sm">Chọn ảnh</span>
-                  <span>{imageFiles.length ? `Đã chọn ${imageFiles.length} ảnh mới` : "Chọn ảnh từ thiết bị"}</span>
+                  <span>{imageFiles.length ? `Ảnh chờ lưu: ${imageFiles.length}` : "Chọn ảnh từ thiết bị"}</span>
                   <input type="file" accept="image/*" multiple disabled={saving} onChange={(event) => {
                     const files = Array.from(event.target.files || []);
                     event.target.value = "";
                     if (files.some((file) => !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024)) { setFormError("Ảnh phải là định dạng hình ảnh và không vượt quá 5 MB."); return; }
-                    const queuedNewImages = cropQueue.filter((item) => item.replaceImageIndex == null).length;
+                    const queuedNewImages = cropQueue.filter((item) => item.replaceImageIndex == null && item.replacePendingIndex == null).length;
                     const pendingNewImages = imageFiles.filter((item) => item.replaceImageIndex == null).length;
                     if ((edit.images || []).length + pendingNewImages + queuedNewImages + files.length > 20) { setFormError("Chỉ được chọn tối đa 20 ảnh."); return; }
                     setFormError("");
-                    setCropQueue(files.map((file) => ({ source: file, replaceImageIndex: null })));
+                    setImageFiles((current) => [...current, ...files.map((file) => ({ file, replaceImageIndex: null }))]);
                   }} />
                 </label>
-                <span className="tiny muted">Tối đa 20 ảnh, mỗi ảnh 5 MB. Có thể dùng ảnh gốc hoặc cắt ảnh; ảnh chỉ tải lên khi lưu sản phẩm.</span>
+                <span className="tiny muted">Tối đa 20 ảnh, mỗi ảnh 5 MB. Ảnh được giữ nguyên khi thêm; nhấn vào ảnh thu nhỏ để chỉnh sửa hoặc cắt nếu cần.</span>
                 <div className="row" style={{ flexWrap: "wrap" }}>
                   {(edit.images || []).map((image, index) => {
                     const replacementIndex = imageFiles.findIndex((item) => item.replaceImageIndex === index);
@@ -632,13 +783,18 @@ function Products() {
                       <button type="button" className="product-image-edit-trigger" aria-label={`Chỉnh sửa ảnh ${index + 1}`} title="Nhấn để chỉnh sửa ảnh" disabled={saving} onClick={() => replacementIndex >= 0 ? editPendingImage(replacementIndex) : setCropQueue([{ source: image.imageUrl, replaceImageIndex: index }])}>
                         <img src={previewUrl} alt={`Ảnh ${index + 1}`} style={{ width: 100, height: 80, objectFit: "contain", background: "#fff" }} />
                       </button>
-                      {replacementIndex >= 0 && <span className="tiny muted">Đã chỉnh, chờ lưu</span>}
+                      {replacementIndex >= 0 && <span className="tiny muted">Ảnh thay thế, chờ lưu</span>}
                       <label className="btn ghost sm">Thay ảnh
                         <input type="file" accept="image/*" disabled={saving} style={{ display: "none" }} onChange={(event) => {
                           const file = event.target.files?.[0]; event.target.value = "";
                           if (!file) return;
                           if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) { setFormError("Ảnh phải là định dạng hình ảnh và không vượt quá 5 MB."); return; }
-                          setFormError(""); setCropQueue([{ source: file, replaceImageIndex: index }]);
+                          setFormError("");
+                          setImageFiles((current) => {
+                            const replacementIndex = current.findIndex((item) => item.replaceImageIndex === index);
+                            if (replacementIndex < 0) return [...current, { file, replaceImageIndex: index }];
+                            return current.map((item, itemIndex) => itemIndex === replacementIndex ? { ...item, file } : item);
+                          });
                         }} />
                       </label>
                       <button type="button" className="btn ghost sm" disabled={saving} onClick={() => removeExistingImage(index)}>Xóa</button>
@@ -663,6 +819,80 @@ function Products() {
         onCancel={() => setCropQueue([])}
         onSave={acceptCroppedImage}
       />}
+
+      {confirmDeleteCategory && (
+        <Modal
+          title="Xác nhận xóa danh mục"
+          onClose={() => { if (!deletingCategory) setConfirmDeleteCategory(null); }}
+          footer={
+            <div className="row" style={{ justifyContent: "flex-end", gap: 10, width: "100%" }}>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={deletingCategory}
+                onClick={() => setConfirmDeleteCategory(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: "var(--stop)", borderColor: "var(--stop)", color: "#fff" }}
+                disabled={deletingCategory}
+                onClick={executeDeleteCategory}
+              >
+                {deletingCategory ? "Đang xóa…" : "Xóa danh mục và sản phẩm"}
+              </button>
+            </div>
+          }
+        >
+          <div className="stack-sm" style={{ padding: "6px 0" }}>
+            <p style={{ fontSize: 15, margin: 0, lineHeight: 1.6 }}>
+              Bạn có chắc muốn xoá danh mục <b>“{confirmDeleteCategory.name}”</b>?
+            </p>
+            <div className="notice warn" style={{ marginTop: 10 }}>
+              <b>Lưu ý quan trọng:</b> Khi bạn xoá danh mục này, tất cả các sản phẩm trong đó{confirmDeleteCategory.count > 0 ? ` (${confirmDeleteCategory.count} sản phẩm)` : ""} cũng sẽ tự động bị xoá theo.
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {confirmDeleteProduct && (
+        <Modal
+          title="Xác nhận xóa sản phẩm"
+          onClose={() => { if (!deletingProduct) setConfirmDeleteProduct(null); }}
+          footer={
+            <div className="row" style={{ justifyContent: "flex-end", gap: 10, width: "100%" }}>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={deletingProduct}
+                onClick={() => setConfirmDeleteProduct(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: "var(--stop)", borderColor: "var(--stop)", color: "#fff" }}
+                disabled={deletingProduct}
+                onClick={executeDeleteProduct}
+              >
+                {deletingProduct ? "Đang xóa…" : "Xóa sản phẩm"}
+              </button>
+            </div>
+          }
+        >
+          <div className="stack-sm" style={{ padding: "6px 0" }}>
+            <p style={{ fontSize: 15, margin: 0, lineHeight: 1.6 }}>
+              Bạn có chắc muốn xoá sản phẩm <b>“{confirmDeleteProduct.name}”</b>?
+            </p>
+            <div className="notice bad" style={{ marginTop: 10 }}>
+              Sản phẩm sẽ bị xoá hoàn toàn khỏi hệ thống cửa hàng. Thao tác này không thể hoàn tác.
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

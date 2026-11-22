@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { RequirePerm } from "./Guard";
-import { playTap } from "@/lib/audio-juice";
+
 import { Package, Bell, ShieldCheck, User } from "lucide-react";
 
 export default function AccountShell({ children }) {
@@ -63,7 +63,6 @@ function Inner({ children }) {
               href={href}
               className={`row ${on ? "on" : ""}`}
               style={{ gap: 8, alignItems: "center" }}
-              onClick={() => playTap(700, 0.03)}
             >
               <IconComponent size={16} />
               <span>{label}</span>

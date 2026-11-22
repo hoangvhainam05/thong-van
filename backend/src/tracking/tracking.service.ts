@@ -156,6 +156,9 @@ export class TrackingService {
       route_locked: false,
       eta_start: null,
       eta_end: null,
+      route_points: [],
+      distance_remaining_km: null,
+      vehicle_position_label: null,
     };
 
     output.proof_available = order.status === OrderStatus.DELIVERED && stop?.result === 'DELIVERED' && !!stop.proofUploadedAt;
@@ -169,8 +172,13 @@ export class TrackingService {
     }
 
     const route = stop.route;
-    const remaining = route.stops.filter((item) => !item.completedAt);
+    const orderedStops = [...route.stops].sort((a, b) => a.sequence - b.sequence);
+    const remaining = orderedStops.filter((item) => !item.completedAt);
     const before = remaining.filter((item) => item.sequence < stop.sequence);
+    const progress = routeProgress(order.id, orderedStops, route.routingMatrix, order.status === OrderStatus.OUT_FOR_DELIVERY);
+    output.route_points = progress.points;
+    output.distance_remaining_km = progress.distanceRemainingKm;
+    output.vehicle_position_label = progress.vehiclePositionLabel;
     let etaStart = stop.etaStart;
     let etaEnd = stop.etaEnd;
     // Chỉ dùng tiến độ các điểm trước đơn này; không trả thông tin của các đơn đó.
@@ -224,6 +232,68 @@ export class TrackingService {
       amount: Number(order.total),
     };
   }
+}
+
+function routeProgress(
+  orderId: number,
+  stops: DeliveryStop[],
+  matrix: DeliveryStop['route']['routingMatrix'],
+  isOutForDelivery: boolean,
+): { points: Array<{ seq: number; me: boolean; done: boolean; here: boolean; next: boolean }>; distanceRemainingKm: number | null; vehiclePositionLabel: string } {
+  const target = stops.find((item) => item.orderId === orderId);
+  const visibleStops = target ? stops.filter((item) => item.sequence <= target.sequence) : stops;
+  const nextStop = visibleStops.find((item) => !item.completedAt);
+  // Use the first not-yet-confirmed stop as the estimated truck position once
+  // the route is in progress. Completing a stop therefore advances the truck
+  // marker to the next anonymous waypoint without claiming GPS precision.
+  const currentStop = isOutForDelivery ? stops.find((item) => !item.completedAt) : undefined;
+  const lastCompleted = [...stops].reverse().find((item) => item.completedAt);
+  const vehicleStop = currentStop || lastCompleted;
+  const points = visibleStops.map((item) => ({
+    seq: item.sequence,
+    me: item.orderId === orderId,
+    done: !!item.completedAt,
+    here: !!currentStop && currentStop.id === item.id,
+    next: !!nextStop && nextStop.id === item.id,
+  }));
+
+  const vehiclePositionLabel = currentStop
+    ? `Đang hướng tới điểm ${currentStop.sequence}`
+    : lastCompleted
+      ? `Điểm ${lastCompleted.sequence} (đã xác nhận)`
+      : 'Kho xuất hàng';
+
+  const orderIds = matrix?.orderIds;
+  const km = matrix?.km;
+  if (!orderIds?.length || !km?.length) return { points, distanceRemainingKm: null, vehiclePositionLabel };
+
+  if (!target) return { points, distanceRemainingKm: null, vehiclePositionLabel };
+  if (vehicleStop && vehicleStop.sequence > target.sequence) {
+    return { points, distanceRemainingKm: null, vehiclePositionLabel };
+  }
+
+  const matrixIndex = (id: number) => {
+    const index = orderIds.indexOf(id);
+    return index < 0 ? -1 : index + 1;
+  };
+  let previousIndex = vehicleStop ? matrixIndex(vehicleStop.orderId) : 0;
+  if (previousIndex < 0) return { points, distanceRemainingKm: null, vehiclePositionLabel };
+
+  const nextLegs = stops.filter((item) =>
+    item.sequence > (vehicleStop?.sequence ?? 0) && item.sequence <= target.sequence,
+  );
+  let distanceRemainingKm = 0;
+  for (const leg of nextLegs) {
+    const destinationIndex = matrixIndex(leg.orderId);
+    const distance = km[previousIndex]?.[destinationIndex];
+    if (destinationIndex <= 0 || typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0) {
+      return { points, distanceRemainingKm: null, vehiclePositionLabel };
+    }
+    distanceRemainingKm += distance;
+    previousIndex = destinationIndex;
+  }
+
+  return { points, distanceRemainingKm: Number(distanceRemainingKm.toFixed(2)), vehiclePositionLabel };
 }
 
 function shortTime(value: string): string {

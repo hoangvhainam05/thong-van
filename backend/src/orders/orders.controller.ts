@@ -171,6 +171,11 @@ export class OrdersController {
     return this.orders.getPaymentInstructions();
   }
 
+  @Get('shipping-rules')
+  shippingRules() {
+    return this.orders.publicShippingRules();
+  }
+
   @Get(':orderId')
   @UseGuards(AuthGuard)
   @RequirePermission('order.view_all')

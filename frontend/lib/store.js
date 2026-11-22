@@ -159,6 +159,7 @@ export function StoreProvider({ children }) {
     initial.users = [];
     initial.settings.shippingFee = null;
     initial.settings.freeShipFrom = null;
+    initial.settings.freeShippingDistanceKm = null;
     const token = loadToken();
     if (!token) { setState(initial); return; }
     api('/api/auth/me', { token }).then(async (user) => {
@@ -198,6 +199,17 @@ export function StoreProvider({ children }) {
         setShippingStatus('ready');
       } else if (!cancelled) setShippingStatus('error');
     }).catch(() => { if (!cancelled) setShippingStatus('error'); });
+    return () => { cancelled = true; };
+  }, [state?.seedDate]);
+  useEffect(() => {
+    if (!state?.seedDate) return undefined;
+    let cancelled = false;
+    api('/api/orders/shipping-rules').then((rules) => {
+      const freeDistanceKm = Number(rules?.free_distance_km);
+      if (!cancelled && Number.isFinite(freeDistanceKm)) {
+        setState((current) => current ? { ...current, settings: { ...current.settings, freeShippingDistanceKm: freeDistanceKm } } : current);
+      }
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [state?.seedDate]);
   useEffect(() => {
@@ -849,6 +861,28 @@ export function StoreProvider({ children }) {
           return saved.active;
         } catch (error) {
           toast(error.message || "Không cập nhật được sản phẩm.", "bad");
+          return false;
+        }
+      },
+      async deleteProduct(id) {
+        try {
+          need("product.manage");
+          const token = loadToken();
+          if (!token) throw new Error("Vui lòng đăng nhập để xóa sản phẩm.");
+          const product = stateRef.current.products.find((x) => x.id === id);
+          const name = product?.name || `ID ${id}`;
+          await api(`/api/products/admin/${id}`, {
+            method: "DELETE",
+            token,
+          });
+          mutate((d) => {
+            d.products = d.products.filter((x) => x.id !== id);
+            log(d, "Xóa sản phẩm", name);
+          });
+          toast("Đã xóa sản phẩm thành công");
+          return true;
+        } catch (error) {
+          toast(error.message || "Không xóa được sản phẩm.", "bad");
           return false;
         }
       },

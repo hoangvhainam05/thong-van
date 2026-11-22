@@ -5,8 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import RemoteTracking from "@/components/RemoteTracking";
 import { Field, Loading } from "@/components/ui";
-import { playTap } from "@/lib/audio-juice";
-import { Search, PackageSearch, Phone, ShieldCheck, Sparkles } from "lucide-react";
+import { playRadarPing } from "@/lib/audio-juice";
+import { Search, PackageSearch, Phone, ShieldCheck, Sparkles, Compass } from "lucide-react";
 
 function Tracker() {
   const params = useSearchParams();
@@ -30,6 +30,7 @@ function Tracker() {
         if (active) {
           setTracking(result);
           setError("");
+          if (initial) playRadarPing();
         }
       } catch (e) {
         if (active) {
@@ -66,7 +67,7 @@ function Tracker() {
 
   function lookup(e) {
     e.preventDefault();
-    playTap(800, 0.04);
+
     const q = { code: code.trim().toUpperCase(), phone: phone.replace(/\s/g, "") };
     if (!q.code || !q.phone) {
       setQuery(null);
@@ -81,51 +82,67 @@ function Tracker() {
   return (
     <div className="stack" style={{ gap: 24, maxWidth: 1000, margin: "0 auto" }}>
       <div>
-        <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <PackageSearch size={24} color="var(--signal)" />
-          <h1>Tra cứu đơn hàng trực tiếp</h1>
+        <div className="row" style={{ gap: 10, alignItems: "center", marginBottom: 6 }}>
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: "linear-gradient(135deg, #f59e0b, #d97706)",
+              display: "grid",
+              placeItems: "center",
+              color: "#fff",
+              boxShadow: "0 4px 12px rgba(245, 158, 11, 0.35)",
+            }}
+          >
+            <Compass size={20} />
+          </div>
+          <h1 style={{ margin: 0 }}>Tra cứu đơn hàng trực tiếp</h1>
         </div>
         <p className="muted">
-          Không cần đăng nhập. Nhập mã đơn và số điện thoại để xem trực tiếp vị trí xe, thứ tự điểm giao và thời gian dự kiến tới nhà bạn.
+          Không cần đăng nhập. Nhập mã đơn và số điện thoại để xem trực tiếp vị trí xe, thứ tự điểm giao và thời gian dự kiến xe tới nhà bạn.
         </p>
       </div>
 
       <form
-        className="panel panel-pad row"
+        className="panel panel-pad track-search-form"
         style={{
-          alignItems: "flex-end",
-          gap: 16,
           background: "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)",
           boxShadow: "0 8px 24px -4px rgba(15, 23, 42, 0.06)",
+          borderRadius: "var(--r-lg)",
         }}
         onSubmit={lookup}
       >
-        <div className="grow">
-          <Field label="Mã đơn hàng">
-            <input
-              className="input"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="VD: TV101435"
-              required
-            />
-          </Field>
-        </div>
-        <div className="grow">
-          <Field label="Số điện thoại đặt hàng">
-            <input
-              className="input"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="09xx xxx xxx"
-              inputMode="tel"
-              required
-            />
-          </Field>
+        <div className="track-search-inputs">
+          <div className="track-search-field">
+            <Field label="Mã đơn hàng">
+              <input
+                className="input"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="VD: TV101435"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck="false"
+                required
+              />
+            </Field>
+          </div>
+          <div className="track-search-field">
+            <Field label="Số điện thoại đặt hàng">
+              <input
+                className="input"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="09xx xxx xxx"
+                inputMode="tel"
+                required
+              />
+            </Field>
+          </div>
         </div>
         <button
-          className="btn lg btn-glow row"
-          style={{ gap: 8, minHeight: 44 }}
+          className="btn lg btn-glow btn-tactile track-search-btn"
           disabled={loading}
         >
           <Search size={16} />

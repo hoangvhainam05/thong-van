@@ -7,6 +7,7 @@ export * from './order-item.entity';
 export * from './order-history.entity';
 export * from './order.entity';
 export * from './product.entity';
+export * from './product-review.entity';
 export * from './route.entity';
 export * from './vehicle.entity';
 export * from './warehouse.entity';

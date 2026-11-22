@@ -2,7 +2,69 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { playTap, playSuccess } from "@/lib/audio-juice";
+import { playSuccess } from "@/lib/audio-juice";
+
+const DEPOT_ENTRY_POSITION = [-18, 0.1, -5.5];
+const STOP_FRONTAGE_OFFSET = 4.8;
+const SAMPLE_STOP_POSITIONS = [
+  [2, 0.1, -10],
+  [16, 0.1, 4],
+  [8, 0.1, 14],
+  [-6, 0.1, 16],
+];
+
+function trackingBuildingPosition(index) {
+  if (index < SAMPLE_STOP_POSITIONS.length) return SAMPLE_STOP_POSITIONS[index];
+  const angle = -0.6 + ((index - 3) / 8) * Math.PI * 1.6;
+  const radius = 16 + (index % 2) * 3;
+  return [Number((Math.cos(angle) * radius).toFixed(2)), 0.1, Number((Math.sin(angle) * radius).toFixed(2))];
+}
+
+function trackingStopPosition(index) {
+  const [x, y, z] = trackingBuildingPosition(index);
+  // Buildings face +Z, so keep the route point and parked vehicle outside that facade.
+  return [x, y, Number((z + STOP_FRONTAGE_OFFSET).toFixed(2))];
+}
+
+function distanceLabel(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return value < 1
+    ? `${Math.round(value * 1000)} m`
+    : `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(value)} km`;
+}
+
+function createSceneLabel(text, width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 144;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.fillStyle = "#fbbf24";
+  context.strokeStyle = "#fff7d6";
+  context.lineWidth = 8;
+  context.beginPath();
+  context.roundRect(4, 4, 632, 136, 36);
+  context.fill();
+  context.stroke();
+  context.fillStyle = "#172033";
+  context.font = "800 58px system-ui, -apple-system, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, 320, 74, 590);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }));
+  label.scale.set(width, height, 1);
+  label.renderOrder = 10;
+  return label;
+}
 
 export default function Logistics3DSimulation({
   height = 480,
@@ -10,18 +72,22 @@ export default function Logistics3DSimulation({
   interactive = true,
   autoRotate = false,
   className = "",
+  routePoints,
+  vehiclePositionLabel,
+  distanceRemainingKm,
+  etaStart,
+  etaEnd,
 }) {
   const mountRef = useRef(null);
-  const [themeMode, setThemeMode] = useState("night"); // 'night' | 'day' | 'sunset'
+  const [themeMode, setThemeMode] = useState("day"); // 'night' | 'day' | 'sunset'
   const [camMode, setCamMode] = useState("iso"); // 'iso' | 'chase' | 'depot'
   const [speed, setSpeed] = useState(1);
   const [paused, setPaused] = useState(false);
   const [activeInfo, setActiveInfo] = useState(null);
-  const [fps, setFps] = useState(60);
 
   // References across render loop
   const stateRef = useRef({
-    themeMode: "night",
+    themeMode: "day",
     camMode: "iso",
     speed: 1,
     paused: false,
@@ -37,7 +103,19 @@ export default function Logistics3DSimulation({
     particles: null,
     headlightL: null,
     headlightR: null,
+    trackingMode: false,
+    trackingTruckIndex: 0,
+    waypointPositions: [],
   });
+
+  const isTrackingRoute = Array.isArray(routePoints) && routePoints.length > 0;
+  const routePointsKey = isTrackingRoute
+    ? JSON.stringify(routePoints.map(({ seq, me, done, here, next }) => [seq, me, done, here, next]))
+    : "sample-route";
+  const remainingDistance = distanceLabel(distanceRemainingKm);
+  const etaLabel = etaStart && etaEnd
+    ? `${new Date(etaStart).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}–${new Date(etaEnd).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+    : "Chưa có giờ dự kiến";
 
   // Sync stateRef
   useEffect(() => {
@@ -132,19 +210,32 @@ export default function Logistics3DSimulation({
     scene.add(grid);
 
     // 4. Logistics Route Curve (Waypoints: Depot -> Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 -> Return)
-    const waypoints = [
-      new THREE.Vector3(-18, 0.1, -12), // Depot
-      new THREE.Vector3(-8, 0.1, -14),
-      new THREE.Vector3(2, 0.1, -10),   // Stop 1
-      new THREE.Vector3(14, 0.1, -8),
-      new THREE.Vector3(16, 0.1, 4),    // Stop 2
-      new THREE.Vector3(8, 0.1, 14),    // Stop 3
-      new THREE.Vector3(-6, 0.1, 16),   // Stop 4
-      new THREE.Vector3(-16, 0.1, 8),
-      new THREE.Vector3(-18, 0.1, -12), // Loop to Depot
+    const sampleWaypoints = [
+      new THREE.Vector3(...DEPOT_ENTRY_POSITION),
+      new THREE.Vector3(-9, 0.1, -5),
+      new THREE.Vector3(...trackingStopPosition(0)),
+      new THREE.Vector3(10, 0.1, -4),
+      new THREE.Vector3(...trackingStopPosition(1)),
+      new THREE.Vector3(12, 0.1, 13),
+      new THREE.Vector3(...trackingStopPosition(2)),
+      new THREE.Vector3(1, 0.1, 20),
+      new THREE.Vector3(...trackingStopPosition(3)),
+      new THREE.Vector3(-14, 0.1, 12),
     ];
+    const trackingPositions = isTrackingRoute ? routePoints.map((_, index) => new THREE.Vector3(...trackingStopPosition(index))) : [];
+    const trackingLoopWaypoints = isTrackingRoute
+      ? [new THREE.Vector3(...DEPOT_ENTRY_POSITION), ...trackingPositions]
+      : [];
+    const waypoints = isTrackingRoute
+      ? trackingLoopWaypoints
+      : sampleWaypoints;
+    stateRef.current.trackingMode = isTrackingRoute;
+    stateRef.current.trackingTruckIndex = isTrackingRoute
+      ? Math.max(0, routePoints.findIndex((point) => point.here) + 1)
+      : 0;
     const pathCurve = new THREE.CatmullRomCurve3(waypoints, true, "centripetal", 0.5);
     stateRef.current.pathCurve = pathCurve;
+    stateRef.current.waypointPositions = waypoints;
 
     // Draw glowing road ribbon along the curve
     const pathPoints = pathCurve.getPoints(120);
@@ -220,11 +311,17 @@ export default function Logistics3DSimulation({
     beacon.position.set(3, 6.3, -3.5);
     depotGroup.add(beacon);
 
+    const depotLabel = createSceneLabel("Kho hàng", 4.8, 1.08);
+    if (depotLabel) {
+      depotLabel.position.set(0, 5.05, 0);
+      depotGroup.add(depotLabel);
+    }
+
     scene.add(depotGroup);
     nodes.push(depotGroup);
 
     // City Drop-off Stops (Residential apartments & villas)
-    const stopsData = [
+    const sampleStopsData = [
       {
         pos: [2, 0, -10],
         color: 0x334155,
@@ -256,6 +353,26 @@ export default function Logistics3DSimulation({
         status: "Khung giờ hẹn: 13:00 - 15:00",
       },
     ];
+    const stopsData = isTrackingRoute
+      ? routePoints.map((point, idx) => ({
+          pos: trackingBuildingPosition(idx),
+          color: point.done ? 0x047857 : point.me ? 0xf59e0b : point.next ? 0x0369a1 : 0x334155,
+          title: point.me ? "Điểm giao của bạn" : `Điểm giao #${point.seq}`,
+          desc: point.me ? "Đích giao hàng của bạn trong tuyến này." : "Điểm giao ẩn danh trong cùng tuyến.",
+          status: point.done
+            ? "Đã xác nhận giao thành công"
+            : point.here
+              ? "Xe đang hướng tới điểm này theo tiến độ tuyến"
+              : point.next
+                ? "Điểm tiếp theo"
+                : "Chưa tới lượt",
+          done: point.done,
+          active: point.here,
+          next: point.next,
+          me: point.me,
+          seq: point.seq,
+        }))
+      : sampleStopsData;
 
     stopsData.forEach((st, idx) => {
       const stopGroup = new THREE.Group();
@@ -290,7 +407,7 @@ export default function Logistics3DSimulation({
       // Floating Stop Marker with radar ring
       const ringGeo = new THREE.RingGeometry(1.6, 1.9, 32);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: st.active ? 0xf59e0b : st.done ? 0x10b981 : 0x38bdf8,
+        color: st.me ? 0xf59e0b : st.done ? 0x10b981 : st.active || st.next ? 0x38bdf8 : 0x64748b,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.85,
@@ -301,17 +418,13 @@ export default function Logistics3DSimulation({
       stopGroup.add(ring);
       stopGroup.userData.ring = ring;
 
-      // Holographic parcel icon bobbing
-      const parcelGeo = new THREE.BoxGeometry(0.7, 0.6, 0.7);
-      const parcelMat = new THREE.MeshStandardMaterial({
-        color: st.active ? 0xf59e0b : 0x0284c7,
-        emissive: st.active ? 0xb45309 : 0x0369a1,
-        emissiveIntensity: 0.4,
-      });
-      const parcel = new THREE.Mesh(parcelGeo, parcelMat);
-      parcel.position.set(0, height + 1.2, 0);
-      stopGroup.add(parcel);
-      stopGroup.userData.parcel = parcel;
+      if (st.me) {
+        const label = createSceneLabel("Điểm giao của bạn", 5.8, 1.18);
+        if (label) {
+          label.position.set(0, height + 1.65, 0);
+          stopGroup.add(label);
+        }
+      }
 
       scene.add(stopGroup);
       nodes.push(stopGroup);
@@ -321,12 +434,27 @@ export default function Logistics3DSimulation({
 
     // 6. The 3D Smart Delivery Truck (Thông Vân EV-Truck)
     const truckGroup = new THREE.Group();
-    truckGroup.userData = {
-      type: "truck",
-      title: "Xe Giao Hàng TV-Express 01",
-      desc: "Xe tải điện thông minh 1.5 tấn · Tối ưu tải trọng VRPTW 92%",
-      status: "Tốc độ: 42 km/h · Pin: 84% · Nhiệt độ thùng: 24°C",
-    };
+    truckGroup.userData = isTrackingRoute
+      ? {
+          type: "truck",
+          title: "Xe giao hàng",
+          desc: "Vị trí ước tính theo các điểm giao đã xác nhận, không phải GPS.",
+          status: vehiclePositionLabel || "Kho xuất hàng",
+        }
+      : {
+          type: "truck",
+          title: "Xe Giao Hàng TV-Express 01",
+          desc: "Xe tải điện thông minh 1.5 tấn · Tối ưu tải trọng VRPTW 92%",
+          status: "Tốc độ: 42 km/h · Pin: 84% · Nhiệt độ thùng: 24°C",
+        };
+
+    if (isTrackingRoute) {
+      const orderLabel = createSceneLabel("ĐƠN CỦA BẠN", 4.8, 1.08);
+      if (orderLabel) {
+        orderLabel.position.set(0, 3.05, 0);
+        truckGroup.add(orderLabel);
+      }
+    }
 
     // Chassis
     const chassisGeo = new THREE.BoxGeometry(1.8, 0.4, 3.6);
@@ -503,6 +631,7 @@ export default function Logistics3DSimulation({
     const mouseCoord = new THREE.Vector2();
 
     const onClick = (e) => {
+      if (!interactive) return;
       const rect = renderer.domElement.getBoundingClientRect();
       mouseCoord.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouseCoord.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -516,9 +645,10 @@ export default function Logistics3DSimulation({
         while (obj && !obj.userData?.title && obj.parent) {
           obj = obj.parent;
         }
+        if (isTrackingRoute && obj?.userData?.type === "stop" && !obj.userData.me) return;
         if (obj?.userData?.title) {
           setActiveInfo(obj.userData);
-          playTap(1000, 0.06);
+
         }
       }
     };
@@ -537,8 +667,6 @@ export default function Logistics3DSimulation({
     let animId = null;
     const timer = typeof THREE.Timer === "function" ? new THREE.Timer() : null;
     let lastTime = performance.now();
-    let frameCount = 0;
-    let lastFpsUpdate = 0;
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
@@ -556,13 +684,6 @@ export default function Logistics3DSimulation({
       }
 
       // FPS Counter
-      frameCount++;
-      if (elapsed - lastFpsUpdate > 1) {
-        setFps(Math.round(frameCount / (elapsed - lastFpsUpdate)));
-        frameCount = 0;
-        lastFpsUpdate = elapsed;
-      }
-
       // Theme Update
       const curTheme = stateRef.current.themeMode;
       if (curTheme === "day") {
@@ -593,14 +714,22 @@ export default function Logistics3DSimulation({
       }
 
       // Truck Movement
-      if (!stateRef.current.paused) {
+      if (!stateRef.current.paused && !stateRef.current.trackingMode) {
         const moveStep = (delta * 0.045 * stateRef.current.speed);
         stateRef.current.truckT = (stateRef.current.truckT + moveStep) % 1;
       }
 
       const t = stateRef.current.truckT;
-      const point = pathCurve.getPointAt(t);
-      const nextPoint = pathCurve.getPointAt((t + 0.005) % 1);
+      let point;
+      let nextPoint;
+      if (stateRef.current.trackingMode) {
+        const waypointIndex = Math.min(stateRef.current.trackingTruckIndex, waypoints.length - 1);
+        point = waypoints[waypointIndex].clone();
+        nextPoint = waypoints[(waypointIndex + 1) % waypoints.length].clone();
+      } else {
+        point = pathCurve.getPointAt(t);
+        nextPoint = pathCurve.getPointAt((t + 0.005) % 1);
+      }
 
       truckGroup.position.copy(point);
 
@@ -611,20 +740,18 @@ export default function Logistics3DSimulation({
       truckGroup.rotation.z = Math.sin(elapsed * 8) * 0.02; // Suspension sway
 
       // Spin Wheels
-      wheels.forEach((w) => {
-        w.children[0].rotation.x += delta * 15 * stateRef.current.speed;
-        w.children[1].rotation.x += delta * 15 * stateRef.current.speed;
-      });
+      if (!stateRef.current.trackingMode) {
+        wheels.forEach((w) => {
+          w.children[0].rotation.x += delta * 15 * stateRef.current.speed;
+          w.children[1].rotation.x += delta * 15 * stateRef.current.speed;
+        });
+      }
 
       // Beacon blinking on depot
       beacon.material.opacity = (Math.sin(elapsed * 6) + 1) * 0.5;
 
-      // Animate node markers (rings pulsation & parcels hover)
+      // Animate route rings
       nodes.forEach((nd) => {
-        if (nd.userData?.parcel) {
-          nd.userData.parcel.rotation.y += delta * 1.5;
-          nd.userData.parcel.position.y += Math.sin(elapsed * 3 + nd.position.x) * 0.004;
-        }
         if (nd.userData?.ring) {
           const s = 1 + Math.sin(elapsed * 4) * 0.08;
           nd.userData.ring.scale.set(s, s, s);
@@ -704,7 +831,7 @@ export default function Logistics3DSimulation({
         container.removeChild(container.firstChild);
       }
     };
-  }, [height, autoRotate]);
+  }, [height, autoRotate, routePointsKey]);
 
   return (
     <div className={`logistics-3d-wrapper ${className}`} style={{ position: "relative", width: "100%", height }}>
@@ -714,19 +841,13 @@ export default function Logistics3DSimulation({
       {/* Cyber HUD Overlay Top Bar */}
       {showControls && (
         <div className="logistics-3d-hud-top">
-          <div className="hud-badge">
-            <span className="live-dot" />
-            <span>SA BÀN 3D DIGITAL TWIN • VRPTW ENGINE</span>
-            <span className="fps-counter">{fps} FPS</span>
-          </div>
-
           <div className="hud-controls-row">
             {/* Camera angle selection */}
             <div className="hud-pill-group">
               <button
                 type="button"
                 className={`hud-pill ${camMode === "iso" ? "on" : ""}`}
-                onClick={() => { setCamMode("iso"); playTap(700); }}
+                onClick={() => { setCamMode("iso");  }}
                 title="Góc nhìn Toàn cảnh Sa bàn"
               >
                 📐 Sa bàn
@@ -734,7 +855,7 @@ export default function Logistics3DSimulation({
               <button
                 type="button"
                 className={`hud-pill ${camMode === "chase" ? "on" : ""}`}
-                onClick={() => { setCamMode("chase"); playTap(850); }}
+                onClick={() => { setCamMode("chase");  }}
                 title="Góc nhìn Theo đuôi xe tải"
               >
                 🚚 Theo xe
@@ -742,7 +863,7 @@ export default function Logistics3DSimulation({
               <button
                 type="button"
                 className={`hud-pill ${camMode === "depot" ? "on" : ""}`}
-                onClick={() => { setCamMode("depot"); playTap(950); }}
+                onClick={() => { setCamMode("depot");  }}
                 title="Góc nhìn Tổng kho Tân Bình"
               >
                 🏢 Tổng kho
@@ -754,7 +875,7 @@ export default function Logistics3DSimulation({
               <button
                 type="button"
                 className={`hud-pill ${themeMode === "night" ? "on" : ""}`}
-                onClick={() => { setThemeMode("night"); playTap(); }}
+                onClick={() => { setThemeMode("night");  }}
                 title="Ánh sáng Cyber Neon Ban đêm"
               >
                 🌙 Đêm
@@ -762,7 +883,7 @@ export default function Logistics3DSimulation({
               <button
                 type="button"
                 className={`hud-pill ${themeMode === "day" ? "on" : ""}`}
-                onClick={() => { setThemeMode("day"); playTap(); }}
+                onClick={() => { setThemeMode("day");  }}
                 title="Ánh sáng Ban ngày"
               >
                 ☀️ Ngày
@@ -770,34 +891,35 @@ export default function Logistics3DSimulation({
               <button
                 type="button"
                 className={`hud-pill ${themeMode === "sunset" ? "on" : ""}`}
-                onClick={() => { setThemeMode("sunset"); playTap(); }}
+                onClick={() => { setThemeMode("sunset");  }}
                 title="Ánh sáng Hoàng hôn"
               >
                 🌆 Hoàng hôn
               </button>
             </div>
 
-            {/* Simulation speed */}
-            <div className="hud-pill-group">
-              <button
-                type="button"
-                className={`hud-pill ${paused ? "on" : ""}`}
-                onClick={() => { setPaused(!paused); playTap(); }}
-              >
-                {paused ? "▶ Tiếp tục" : "⏸ Dừng"}
-              </button>
-              <button
-                type="button"
-                className="hud-pill"
-                onClick={() => {
-                  const nextSpeed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
-                  setSpeed(nextSpeed);
-                  playTap(600 + nextSpeed * 200);
-                }}
-              >
-                ⚡ {speed}x
-              </button>
-            </div>
+            {!isTrackingRoute && (
+              <div className="hud-pill-group">
+                <button
+                  type="button"
+                  className={`hud-pill ${paused ? "on" : ""}`}
+                  onClick={() => { setPaused(!paused);  }}
+                >
+                  {paused ? "▶ Tiếp tục" : "⏸ Dừng"}
+                </button>
+                <button
+                  type="button"
+                  className="hud-pill"
+                  onClick={() => {
+                    const nextSpeed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+                    setSpeed(nextSpeed);
+
+                  }}
+                >
+                  ⚡ {speed}x
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -820,10 +942,26 @@ export default function Logistics3DSimulation({
         </div>
       )}
 
-      {/* Bottom Hint */}
-      <div className="logistics-3d-hud-bottom">
-        <span>💡 Giữ chuột trái & kéo để xoay góc 360° · Cuộn chuột để phóng to/thu nhỏ · Nhấp vào xe hoặc tòa nhà để xem chi tiết</span>
-      </div>
+      {isTrackingRoute && (
+        <div className="logistics-3d-route-summary" role="status" aria-live="polite">
+          <span className="route-distance-dot" aria-hidden="true" />
+          <div className="logistics-3d-route-summary-copy">
+            <span>
+              {remainingDistance
+                ? `${remainingDistance} đến điểm giao của bạn`
+                : "Chưa có dữ liệu quãng đường cho tuyến này"}
+              {` · Thời gian dự kiến ${etaLabel}`}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Keep navigation guidance out of customer tracking; controls and route already identify the stops. */}
+      {!isTrackingRoute && (
+        <div className="logistics-3d-hud-bottom">
+          <span>💡 Giữ chuột trái & kéo để xoay góc 360° · Cuộn chuột để phóng to/thu nhỏ · Nhấp vào xe hoặc tòa nhà để xem chi tiết</span>
+        </div>
+      )}
     </div>
   );
 }

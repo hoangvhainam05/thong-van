@@ -4,7 +4,7 @@ import { api, loadToken } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Field, Modal, RoleChip } from "@/components/ui";
+import { Field, Modal, Notice, RoleChip } from "@/components/ui";
 
 function Users() {
   const { user: me } = useStore();
@@ -28,7 +28,7 @@ function Users() {
   async function change(id, method, body) { setError(''); try { await api(`/api/users/${id}`, { method, body, token }); await refresh(); } catch(e) { setError(e.message); } }
   return <>
     <PageHead title="Tài khoản" sub="Tài khoản và vai trò được lưu trong cơ sở dữ liệu."><button className="btn" onClick={() => setEdit({ name:'', email:'', phone:'', role:'SALES', password:'' })}>Tạo tài khoản</button></PageHead>
-    {error && <div className="notice bad">{error}</div>}
+    {error && <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}
     <div className="panel table-wrap"><table className="table"><thead><tr><th>Họ tên</th><th>Email</th><th>Điện thoại</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody>
       {users.map(u => <tr key={u.id}><td>{u.name}</td><td>{u.email || '—'}</td><td>{u.phone || '—'}</td><td><RoleChip role={u.role} /></td><td>{u.active ? 'Hoạt động' : 'Đã khóa'}</td><td className="nowrap">
         <button className="btn ghost sm" onClick={() => setEdit({ ...u, email:u.email || '', phone:u.phone || '', password:'' })}>Sửa</button>
@@ -37,7 +37,7 @@ function Users() {
       </td></tr>)}
     </tbody></table></div>
     {edit && <Modal title={edit.id ? 'Sửa tài khoản' : 'Tạo tài khoản'} onClose={() => setEdit(null)} footer={<><button className="btn secondary" onClick={() => setEdit(null)}>Hủy</button><button className="btn" disabled={busy} onClick={save}>Lưu</button></>}>
-      <div className="form-grid">{error && <div className="notice bad full">{error}</div>}<Field label="Họ tên" full><input className="input" value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></Field>
+      <div className="form-grid">{error && <Notice tone="bad" className="full" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}<Field label="Họ tên" full><input className="input" value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></Field>
       <Field label="Email"><input className="input" type="email" value={edit.email} onChange={e=>setEdit({...edit,email:e.target.value})}/></Field>
       <Field label="Điện thoại" hint={edit.role === 'DRIVER' ? 'Bắt buộc đối với nhân viên giao hàng' : ''}><input className="input" value={edit.phone} onChange={e=>setEdit({...edit,phone:e.target.value})}/></Field>
       <Field label="Vai trò" full><select className="input" value={edit.role} disabled={edit.id===me.id} onChange={e=>setEdit({...edit,role:e.target.value})}>{roles.map(r=><option key={r.code} value={r.code}>{r.name}</option>)}</select></Field>

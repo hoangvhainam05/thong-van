@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { Empty, Loading } from "@/components/ui";
-import { playTap } from "@/lib/audio-juice";
+
 import { Bell, CheckCheck, ShieldAlert, Sparkles } from "lucide-react";
 
 export default function Notifications() {
@@ -72,7 +72,7 @@ export default function Notifications() {
                 className={`btn sm ${data.enabled ? "secondary" : "btn-glow"}`}
                 disabled={busy}
                 onClick={() => {
-                  playTap(700, 0.03);
+
                   action("/api/account/notification-consent", "PATCH", { enabled: !data.enabled });
                 }}
               >
@@ -90,7 +90,7 @@ export default function Notifications() {
                     style={{ gap: 6 }}
                     disabled={busy}
                     onClick={() => {
-                      playTap(700, 0.03);
+
                       action("/api/account/notifications/read", "POST");
                     }}
                   >
@@ -121,7 +121,6 @@ export default function Notifications() {
                         background: n.read ? undefined : "var(--signal-soft)",
                         transition: "background var(--duration-fast)",
                       }}
-                      onClick={() => playTap(700, 0.03)}
                     >
                       <span
                         className="notification-icon"

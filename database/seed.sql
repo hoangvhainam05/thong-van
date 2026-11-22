@@ -17,6 +17,10 @@ INSERT INTO product (sku, name, brand, category, price, old_price, volume_m3, we
 ('TV-00009', 'Quạt đứng', 'Sunhouse', 'gia-dung', 690000, NULL, 0.08, 6, 5, 12, 25, 'Quạt đứng giao nhanh.'),
 ('TV-00010', 'Bình nóng lạnh 30L', 'Ariston', 'nong-lanh', 3290000, 3590000, 0.12, 15, 45, 84, 10, 'Bình nóng lạnh chống giật, lắp đặt tại nhà.');
 
+UPDATE product
+SET rating = 3.0 + MOD(CRC32(CONCAT('thongvan-rating-', id)), 21) / 10,
+    sold = 1 + MOD(CRC32(CONCAT('thongvan-sold-', id)), 99);
+
 INSERT INTO driver (name, phone) VALUES
 ('Nguyễn Văn An', '0900000001'),
 ('Trần Văn Bình', '0900000002');

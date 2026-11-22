@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import LocationPicker from "@/components/LocationPicker";
 import { PageHead } from "@/components/AdminShell";
 import { RequirePerm } from "@/components/Guard";
-import { Field } from "@/components/ui";
+import { Field, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { addDays, vnd, ymd } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -147,17 +147,21 @@ function CounterOrders() {
         <PageHead title="Đơn tại quầy" sub="Nhập thông tin khách và sản phẩm để tạo đơn giao hàng tại quầy." />
 
         {successOrder && (
-          <div className="notice ok" role="status" style={{ marginBottom: 16 }}>
+          <Notice tone="ok" autoDismiss={3000} onDismiss={() => setSuccessOrder(null)} style={{ marginBottom: 16 }}>
             Đã tạo đơn <Link className="strong" href={`/admin/orders/${successOrder.id}`}>{successOrder.code}</Link>.
-          </div>
+          </Notice>
         )}
-        {catalogStatus === "error" && <div className="notice bad" role="alert" style={{ marginBottom: 16 }}>Không tải được danh sách sản phẩm. Tải lại trang trước khi tạo đơn.</div>}
+        {catalogStatus === "error" && (
+          <Notice tone="bad" autoDismiss={3000} style={{ marginBottom: 16 }}>
+            Không tải được danh sách sản phẩm. Tải lại trang trước khi tạo đơn.
+          </Notice>
+        )}
 
         <form className="panel panel-pad" onSubmit={submit} noValidate>
           {Object.keys(errors).length > 0 && (
-            <div className="notice bad" role="alert" style={{ marginBottom: 18 }}>
+            <Notice tone="bad" autoDismiss={3000} onDismiss={() => setErrors({})} style={{ marginBottom: 18 }}>
               {Object.values(errors)[0]} Vui lòng sửa trường được đánh dấu bên dưới.
-            </div>
+            </Notice>
           )}
 
           <div className="form-grid">

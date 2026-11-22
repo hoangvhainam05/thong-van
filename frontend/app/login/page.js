@@ -7,6 +7,7 @@ import { useStore } from "@/lib/store";
 import { homeFor } from "@/lib/rbac";
 import { Field, Loading } from "@/components/ui";
 
+
 function isAllowedNext(next, role, perms = []) {
   if (!next || typeof next !== "string" || !next.startsWith("/") || next === "/" || next === "/login") return false;
   if (next.startsWith("/admin")) return perms.includes("backoffice.access");
@@ -23,6 +24,7 @@ function LoginForm() {
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (ready && user) {
@@ -33,18 +35,30 @@ function LoginForm() {
   if (!ready || user) return <Loading />;
 
   const go = async (identifier, password) => {
-    const res = await actions.login(identifier, password);
-    if (!res.ok) return setError(res.error);
-    const dest = homeFor({ [res.user.role]: res.user.permissions }, res.user.role);
-    const next = params.get("next");
-    const target = isAllowedNext(next, res.user.role, res.user.permissions) ? next : dest;
-    router.push(target);
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await actions.login(identifier, password);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      const dest = homeFor({ [res.user.role]: res.user.permissions }, res.user.role);
+      const next = params.get("next");
+      const target = isAllowedNext(next, res.user.role, res.user.permissions) ? next : dest;
+      router.push(target);
+    } catch (e) {
+      setError(e?.message || "Không thể đăng nhập. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <div className="auth-wrap">
       <aside className="auth-side">
-        <Link href="/" className="logo" onClick={() => playTap(800, 0.03)}>
+        <Link href="/" className="logo">
           <img className="logo-image" src="/brand-logo.png" alt="Thông Vân — Điện tử thông minh, cuộc sống tiện nghi" />
         </Link>
         <div className="stack" style={{ gap: 20 }}>
@@ -72,11 +86,12 @@ function LoginForm() {
               </Link>
             </p>
           </div>
-          <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); playTap(800, 0.03); go(id, pw); }}>
+          <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); if (!busy) {  go(id, pw); } }}>
             <Field label="Email hoặc số điện thoại">
               <input
                 className="input"
                 value={id}
+                disabled={busy}
                 onChange={(e) => setId(e.target.value)}
                 autoComplete="username"
                 placeholder="VD: user@thongvan.vn hoặc 09xx xxx xxx"
@@ -88,6 +103,7 @@ function LoginForm() {
                 className="input"
                 type="password"
                 value={pw}
+                disabled={busy}
                 onChange={(e) => setPw(e.target.value)}
                 autoComplete="current-password"
                 placeholder="Nhập mật khẩu…"
@@ -100,8 +116,9 @@ function LoginForm() {
               </Link>
             </div>
             {error && <div className="notice bad animate-pop-in">{error}</div>}
-            <button className="btn lg block btn-glow" style={{ marginTop: 4 }}>
-              Đăng nhập
+            <button className="btn lg block btn-glow btn-tactile" style={{ marginTop: 4 }} disabled={busy} aria-busy={busy}>
+              {busy && <span className="login-spinner" aria-hidden="true" />}
+              {busy ? "Đang đăng nhập…" : "Đăng nhập"}
             </button>
           </form>
         </div>
@@ -113,4 +130,3 @@ function LoginForm() {
 export default function LoginPage() {
   return <Suspense fallback={<Loading />}><LoginForm /></Suspense>;
 }
-

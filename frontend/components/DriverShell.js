@@ -4,8 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { RequirePerm } from "./Guard";
-import SoundToggle from "./SoundToggle";
-import { playTap } from "@/lib/audio-juice";
+
 import { Truck, History, LogOut } from "lucide-react";
 
 export default function DriverShell({ children }) {
@@ -31,12 +30,11 @@ function Frame({ children }) {
           </div>
           <div className="tiny" style={{ color: "#a9bfdc" }}>Tài xế giao hàng & lắp đặt</div>
         </div>
-        <SoundToggle />
         <button
           className="btn ghost sm"
           style={{ color: "#fff", padding: "6px 10px" }}
           onClick={() => {
-            playTap(600, 0.03);
+
             actions.logout();
             router.push("/login");
           }}
@@ -50,7 +48,6 @@ function Frame({ children }) {
         <Link
           href="/driver"
           className={pathname === "/driver" ? "on" : ""}
-          onClick={() => playTap(700, 0.03)}
         >
           <Truck size={17} />
           <span>Tuyến hôm nay</span>
@@ -58,7 +55,6 @@ function Frame({ children }) {
         <Link
           href="/driver/history"
           className={pathname === "/driver/history" ? "on" : ""}
-          onClick={() => playTap(700, 0.03)}
         >
           <History size={17} />
           <span>Lịch sử</span>

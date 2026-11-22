@@ -74,6 +74,8 @@ CREATE TABLE product (
   maintenance_interval_months INT NULL,
   stock           INT           NOT NULL DEFAULT 10,
   description     TEXT          NULL,
+  rating          DECIMAL(2,1)  NOT NULL DEFAULT 0,
+  sold            INT           NOT NULL DEFAULT 0,
   active          TINYINT(1)    NOT NULL DEFAULT 1,
   CONSTRAINT fk_product_category FOREIGN KEY (category) REFERENCES product_category(id)
 );
@@ -257,6 +259,23 @@ CREATE TABLE order_item (
   CONSTRAINT fk_item_product FOREIGN KEY (product_id) REFERENCES product(id)
 );
 
+CREATE TABLE product_review (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  product_id  INT NOT NULL,
+  order_id    INT NOT NULL,
+  customer_id INT NOT NULL,
+  rating      TINYINT NOT NULL,
+  comment     TEXT NULL,
+  images      JSON NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_product_review_product FOREIGN KEY (product_id) REFERENCES product(id) ON DELETE CASCADE,
+  CONSTRAINT fk_product_review_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+  CONSTRAINT fk_product_review_customer FOREIGN KEY (customer_id) REFERENCES customer(id) ON DELETE CASCADE,
+  CONSTRAINT chk_product_review_rating CHECK (rating BETWEEN 1 AND 5),
+  UNIQUE KEY uq_product_review_order_product (order_id, product_id),
+  INDEX idx_product_review_product_date (product_id, created_at)
+);
+
 CREATE TABLE order_history (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   order_id    INT NOT NULL,
@@ -322,6 +341,19 @@ CREATE TABLE delivery_stop (
   CONSTRAINT fk_stop_order FOREIGN KEY (order_id) REFERENCES orders(id),
   UNIQUE KEY uq_route_seq (route_id, sequence)
 );
+CREATE TABLE delivery_stop_proof (
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  stop_id          INT NOT NULL,
+  proof_public_id  VARCHAR(255) NOT NULL,
+  proof_format     VARCHAR(10) NOT NULL,
+  uploaded_by      INT NULL,
+  uploaded_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_stop_proof_public_id (proof_public_id),
+  INDEX idx_stop_proof_stop (stop_id, id),
+  CONSTRAINT fk_delivery_stop_proof_stop FOREIGN KEY (stop_id) REFERENCES delivery_stop(id) ON DELETE CASCADE,
+  CONSTRAINT fk_delivery_stop_proof_user FOREIGN KEY (uploaded_by) REFERENCES `user`(id) ON DELETE SET NULL
+);
+
 CREATE TABLE user_session (
   token_hash CHAR(64) NOT NULL PRIMARY KEY,
   user_id INT NOT NULL,

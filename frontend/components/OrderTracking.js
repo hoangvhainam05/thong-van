@@ -7,7 +7,7 @@ import OrderTimeline from "./OrderTimeline";
 import RouteStrip from "./RouteStrip";
 import Logistics3DSimulation from "./Logistics3DSimulation";
 import { OrderBadge } from "./ui";
-import { playTap } from "@/lib/audio-juice";
+
 
 // Khối "theo dõi đơn" dùng chung cho khách đã đăng nhập và tra cứu bằng mã đơn.
 export default function OrderTracking({ order, actions: extra }) {
@@ -27,13 +27,15 @@ export default function OrderTracking({ order, actions: extra }) {
     <div className="two-col">
       <div className="stack">
         <section className="panel panel-pad stack">
-          <div className="row between">
-            <div>
+          <div className="tracking-head-row">
+            <div className="tracking-head-content">
               <div className="small muted">Đơn {order.code} · giao {dateLabel(order.deliveryDate).toLowerCase()} · khung giờ bạn chọn {order.window.start}–{order.window.end}</div>
-              <h2 style={{ fontSize: 24, marginTop: 6 }}>{headline.title}</h2>
+              <h2 className="tracking-head-title">{headline.title}</h2>
               {headline.sub && <p className="muted" style={{ marginTop: 4 }}>{headline.sub}</p>}
             </div>
-            <OrderBadge status={order.status} />
+            <div className="tracking-head-badge">
+              <OrderBadge status={order.status} />
+            </div>
           </div>
 
           {q && !q.done && order.status !== "CANCELLED" && (
@@ -56,8 +58,8 @@ export default function OrderTracking({ order, actions: extra }) {
               <div className="row between" style={{ margin: "14px 0 6px" }}>
                 <span className="small muted">Hành trình giao hàng</span>
                 <div className="hud-pill-group">
-                  <button type="button" className={`hud-pill ${!view3D ? "on" : ""}`} onClick={() => { setView3D(false); playTap(700); }}>🚚 Tuyến đường</button>
-                  <button type="button" className={`hud-pill ${view3D ? "on" : ""}`} onClick={() => { setView3D(true); playTap(900); }}>🌐 Sa bàn 3D</button>
+                  <button type="button" className={`hud-pill ${!view3D ? "on" : ""}`} onClick={() => { setView3D(false);  }}>🚚 Tuyến đường</button>
+                  <button type="button" className={`hud-pill ${view3D ? "on" : ""}`} onClick={() => { setView3D(true);  }}>🌐 Sa bàn 3D</button>
                 </div>
               </div>
               {view3D ? (
@@ -65,7 +67,7 @@ export default function OrderTracking({ order, actions: extra }) {
                   <Logistics3DSimulation height={300} showControls={true} />
                 </div>
               ) : (
-                <RouteStrip strip={q.strip} />
+                <RouteStrip strip={q.strip} deliveryStatus={order.status} />
               )}
               {!q.locked && <div className="notice warn">Lịch giao đang được sắp xếp, thứ tự có thể thay đổi cho tới khi cửa hàng chốt tuyến.</div>}
               {q.locked && q.route.status === "LOCKED" && <div className="notice">Tuyến đã chốt. Thứ tự của bạn sẽ không bị đổi, xe sẽ xuất kho trong buổi sáng.</div>}

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsRelations, In, Repository } from 'typeorm';
@@ -31,6 +31,8 @@ import {
   VehicleSpec,
 } from '../optimization/solver';
 import { DraftRouteUpdateDto, StopCompleteDto } from './route.dto';
+import { DeliveryProofService } from './delivery-proof.service';
+import { OrderConfirmationEmailService } from '../orders/order-confirmation-email.service';
 
 const ROUTE_RELATIONS: FindOptionsRelations<DeliveryRoute> = {
   driver: true,
@@ -48,6 +50,7 @@ const UNLOAD_MINUTES = 10;
 
 @Injectable()
 export class RoutesService {
+  private readonly logger = new Logger(RoutesService.name);
   constructor(
     @InjectRepository(DeliveryRoute) private readonly routes: Repository<DeliveryRoute>,
     @InjectRepository(DeliveryStop) private readonly stops: Repository<DeliveryStop>,
@@ -60,6 +63,8 @@ export class RoutesService {
     private readonly config: ConfigService,
     private readonly dataSource: DataSource,
     private readonly roadMatrix: RoadMatrixService,
+    private readonly deliveryProof: DeliveryProofService,
+    private readonly orderEmail: OrderConfirmationEmailService,
   ) {}
 
   async optimize(routeDate: string, shift: DeliveryShift, selectedVehicleIds?: number[], selectedOrderIds?: number[]) {
@@ -486,7 +491,7 @@ export class RoutesService {
   }
 
   async complete(stopId: number, body: StopCompleteDto, driverId?: number | null, actor = 'STAFF') {
-    const routeId = await this.dataSource.transaction(async manager => {
+    const completed = await this.dataSource.transaction(async manager => {
       const [record] = await manager.query('SELECT route_id FROM delivery_stop WHERE id=?', [stopId]);
       if (!record) throw new NotFoundException('Không tìm thấy điểm dừng');
       const routes = manager.getRepository(DeliveryRoute);
@@ -501,9 +506,20 @@ export class RoutesService {
       if (pending.find(item => !item.completedAt)?.id !== stop.id) throw new ConflictException('Cần xử lý điểm giao trước theo thứ tự');
       if (!stop.actualArrival) throw new ConflictException('Cần ghi nhận đã đến trước khi hoàn tất');
       if (!body.success && !body.note?.trim()) throw new BadRequestException('Cần lý do giao không thành công');
+      if (body.success) {
+        const [proofs] = await manager.query('SELECT COUNT(*) AS count FROM delivery_stop_proof WHERE stop_id=?', [stopId]);
+        if (Number(proofs.count) + (stop.proofUploadedAt ? 1 : 0) < 1) {
+          throw new BadRequestException('Cần tải lên ít nhất 1 ảnh minh chứng trước khi xác nhận giao thành công');
+        }
+      }
       const orders = manager.getRepository(Order);
       const order = await orders.findOne({ where: { id: stop.orderId }, lock: { mode: 'pessimistic_write' } });
       if (!order || order.status !== OrderStatus.OUT_FOR_DELIVERY) throw new ConflictException('Trạng thái đơn không hợp lệ');
+      if (order.paymentMethod === 'COD' && order.paymentStatus === PaymentStatus.PENDING && order.payosOrderCode) {
+        throw new ConflictException(body.success
+          ? 'Đang chờ PayOS xác nhận. Chỉ hoàn tất giao hàng sau khi khách thanh toán thành công.'
+          : 'Hãy hủy mã QR PayOS trước khi đánh dấu giao hàng không thành công.');
+      }
       const expectedCod = body.success && order.paymentMethod === 'COD' && order.paymentStatus !== PaymentStatus.PAID ? Number(order.total) : 0;
       if ((body.cod_collected ?? 0) !== expectedCod) throw new BadRequestException(expectedCod ? 'Cần xác nhận đúng số tiền COD đã thu' : 'Đơn này không cần thu COD');
       const result = body.success ? OrderStatus.DELIVERED : OrderStatus.FAILED;
@@ -512,9 +528,23 @@ export class RoutesService {
       await manager.getRepository(OrderHistoryEvent).save({ orderId: order.id, eventType: OrderHistoryEventType.STATUS, fromValue: OrderStatus.OUT_FOR_DELIVERY, toValue: result, note: body.note?.trim() || null, actor });
       if (expectedCod) await manager.getRepository(OrderHistoryEvent).save({ orderId: order.id, eventType: OrderHistoryEventType.PAYMENT, fromValue: order.paymentStatus, toValue: PaymentStatus.PAID, note: `Thu COD ${expectedCod}`, actor });
       if (pending.every(item => item.id === stopId || !!item.completedAt)) await routes.update(route.id, { status: RouteStatus.DONE });
-      return route.id;
+      return { routeId: route.id, orderId: order.id, delivered: body.success };
     });
-    return this.toOut(await this.getRoute(routeId));
+    if (completed.delivered) {
+      try {
+        const order = await this.orders.findOne({
+          where: { id: completed.orderId },
+          relations: { customer: true, items: { product: true } },
+        });
+        if (!order) throw new Error('Đơn hàng không còn tồn tại sau khi hoàn tất giao');
+        const attachments = await this.deliveryProof.emailAttachments(stopId);
+        const result = await this.orderEmail.sendDelivered(order, attachments);
+        if (result !== 'sent') this.logger.warn(`Không gửi được email giao hàng thành công cho đơn ${order.code || order.id}: ${result}`);
+      } catch (error) {
+        this.logger.error(`Gửi email giao hàng thành công thất bại cho điểm dừng ${stopId}`, error instanceof Error ? error.stack : undefined);
+      }
+    }
+    return this.toOut(await this.getRoute(completed.routeId));
   }
 
   async reschedule(orderId: number, date: string, actor: string) {
@@ -632,6 +662,7 @@ export class RoutesService {
         note: stop.order.note,
         payment_method: stop.order.paymentMethod,
         payment_status: stop.order.paymentStatus,
+        payos_pending: stop.order.paymentMethod === 'COD' && stop.order.paymentStatus === PaymentStatus.PENDING && !!stop.order.payosOrderCode,
         total: Number(stop.order.total),
         address: stop.order.address,
         lat: stop.order.lat === null ? null : Number(stop.order.lat),
