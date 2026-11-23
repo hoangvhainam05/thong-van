@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { ChatService } from './chat/chat.service';
 
 async function bootstrap() {
   const port = Number(process.env.PORT || 8000);
@@ -34,6 +35,7 @@ async function bootstrap() {
       await app.init();
     } else {
       await app.listen(port);
+      app.get(ChatService).attach(app.getHttpServer());
       console.log(`[Bootstrap] NestJS running successfully on port ${port}`);
     }
     return app.getHttpAdapter().getInstance();

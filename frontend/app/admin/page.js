@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { vnd, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Kpi, Loading } from "@/components/ui";
+import { AdminDashboardSkeleton, Kpi } from "@/components/ui";
 
 import {
   ShoppingBag,
@@ -40,7 +40,7 @@ function Dashboard() {
   }, []);
 
   if (error) return <div className="notice bad">{error}</div>;
-  if (!data) return <Loading message="Đang tải dữ liệu tổng quan…" />;
+  if (!data) return <AdminDashboardSkeleton />;
 
   const t = data.totals;
   const todo = data.todo;

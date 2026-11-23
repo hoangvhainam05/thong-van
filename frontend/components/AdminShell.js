@@ -7,6 +7,7 @@ import { useStore } from "@/lib/store";
 import { dateLabel, ymd } from "@/lib/format";
 import { RequirePerm } from "./Guard";
 import { Avatar, RoleChip } from "./ui";
+import ThemeToggle from "./ThemeToggle";
 
 import {
   LayoutDashboard,
@@ -22,6 +23,7 @@ import {
   Settings,
   History,
   Clock,
+  MessageCircle,
   ExternalLink,
   LogOut,
   Menu,
@@ -38,6 +40,7 @@ export const NAV = [
       { href: "/admin/dispatch", label: "Điều phối giao hàng", perm: "dispatch.view", icon: Truck },
       { href: "/admin/products", label: "Sản phẩm", perm: "product.manage", icon: Package },
       { href: "/admin/customers", label: "Khách hàng", perm: "customer.view", icon: Users },
+      { href: "/admin/messages", label: "Tin nhắn hỗ trợ", perm: "customer.view", icon: MessageCircle },
       { href: "/admin/warehouse", label: "Kho xuất hàng", perm: "fleet.manage", icon: Warehouse },
       { href: "/admin/fleet", label: "Tài xế và xe", perm: "fleet.manage", icon: Truck },
       { href: "/admin/reports", label: "Báo cáo", perm: "report.view", icon: FileBarChart2 },
@@ -102,7 +105,7 @@ function Frame({ children }) {
 
         {/* Mobile Clock & Date in Drawer */}
         <div className="sidebar-clock-box hide-desktop">
-          <div className="small" style={{ color: "#94a3b8" }}>
+          <div className="small muted">
             {dateLabel(ymd())}, {new Date().toLocaleDateString("vi-VN", { weekday: "short", day: "numeric", month: "numeric" })}
           </div>
           {clock && (
@@ -144,11 +147,16 @@ function Frame({ children }) {
           );
         })}
 
-        <div className="sidebar-foot-actions hide-desktop" style={{ marginTop: "auto", paddingTop: 12 }}>
+        <div className="admin-sidebar-theme sidebar-foot-actions" style={{ marginTop: "auto", padding: "12px 14px 4px" }}>
+          <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>Giao diện:</div>
+          <ThemeToggle variant="segmented" />
+        </div>
+
+        <div className="sidebar-foot-actions hide-desktop" style={{ paddingTop: 8 }}>
           <Link
             href="/"
             className="sidebar-foot-link row"
-            style={{ color: "#94a3b8", gap: 8, padding: "8px 12px", borderRadius: "var(--r-sm)" }}
+            style={{ color: "var(--muted)", gap: 8, padding: "8px 12px", borderRadius: "var(--r-sm)" }}
             onClick={() => {  setOpen(false); }}
           >
             <ExternalLink size={15} />
@@ -162,10 +170,10 @@ function Frame({ children }) {
             <span className="user-online-dot" />
           </div>
           <div className="grow">
-            <div className="truncate" style={{ color: "#fff", fontWeight: 600, fontSize: 14 }} title={user.name}>
+            <div className="truncate" style={{ color: "var(--ink)", fontWeight: 600, fontSize: 14 }} title={user.name}>
               {user.name}
             </div>
-            <div className="tiny truncate" style={{ color: "#94a3b8" }} title={user.email}>
+            <div className="tiny truncate" style={{ color: "var(--muted)" }} title={user.email}>
               {user.email}
             </div>
           </div>
@@ -216,6 +224,10 @@ function Frame({ children }) {
 
           <div className="admin-top-actions">
             <RoleChip role={user.role} />
+
+            <div className="admin-header-theme">
+              <ThemeToggle variant="dropdown" />
+            </div>
 
             <Link
               href="/"

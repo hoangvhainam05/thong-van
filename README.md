@@ -244,3 +244,31 @@ Trước khi cập nhật backend có trường hết hạn thanh toán PayOS, c
 Chạy `database/migrations/032_product_rating_sales.sql` trên cơ sở dữ liệu hiện có để thêm và điền điểm đánh giá/lượt mua đã lưu cho toàn bộ sản phẩm. Cơ sở dữ liệu mới tạo từ `database/schema.sql` đã có hai cột này; `database/seed.sql` cũng gán số liệu cho sản phẩm mẫu.
 
 Chạy `database/migrations/033_product_reviews.sql` để bật đánh giá sản phẩm. Chỉ khách hàng đăng nhập có sản phẩm trong đơn đã giao thành công mới gửi được đánh giá; mỗi sản phẩm trong mỗi đơn chỉ được đánh giá một lần. Ảnh đánh giá tải lên Cloudinary trong thư mục `reviews`.
+
+### Chat hỗ trợ realtime
+
+Với cơ sở dữ liệu hiện có, chạy các migration `034_support_chat.sql`, `035_support_chat_read_state.sql`, `036_chat_clear_edit_delete.sql` và `037_support_chat_image_attachments.sql`. Khách hàng đăng nhập nhắn tin trong nút nổi ở góc dưới; ADMIN, MANAGER và SALES dùng chung hộp thư tại `/admin/messages`. Tin nhắn lưu trong `support_chat_message` và cập nhật qua WebSocket trên `/api/chat/socket`; trạng thái đã đọc và mốc ẩn cuộc trò chuyện lưu riêng theo từng tài khoản. Ảnh chat (JPEG, PNG hoặc WebP, tối đa 5 MB) được lưu trên Cloudinary; cần cấu hình `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` và `CLOUDINARY_API_SECRET`. Backend cần chạy trên máy chủ Node.js giữ kết nối WebSocket lâu dài; serverless HTTP functions không duy trì WebSocket. Đặt `NEXT_PUBLIC_ZALO_URL` thành link chat Zalo OA/tài khoản để nút Zalo mở đúng cuộc trò chuyện; khi chưa cấu hình, nút mở trang Zalo chung.
+
+### Trợ lý AI tư vấn mua sắm
+
+Thiết kế chi tiết: `thiet-ke-ai-tu-van-mua-sam.md`. Nút **Tư vấn AI** nổi ở góc dưới mọi trang mua sắm, dùng được cả khi chưa đăng nhập. Không đổi schema, không cần migration.
+
+- Backend `backend/src/assistant/`: `POST /api/assistant/chat` (nhận lịch sử hội thoại do trình duyệt giữ, tối đa 12 lượt) và `GET /api/assistant/status`. Mô hình Claude chỉ được gọi 3 công cụ chỉ đọc: `search_products`, `get_products_by_ids`, `get_store_policies`. Truy vấn luôn lọc `active = true`, bind tham số, không đọc `cost_price` hay dữ liệu khách.
+- Tìm kiếm (`product-ranking.ts`, `text-normalize.ts`): bỏ dấu tiếng Việt, khớp SKU/mã model kể cả khi gõ thiếu gạch/khoảng trắng hoặc sai nhẹ, xếp hạng theo thứ tự ở mục 6.2 của tài liệu thiết kế và trả `match_quality` (exact/strong/partial/none) + `ambiguous` để AI biết khi nào phải hỏi lại.
+- Thẻ sản phẩm (ảnh, giá, tồn kho, link) luôn đọc lại từ database theo ID; ID mà công cụ chưa trả về trong lượt đó bị loại, nên mô hình không thể tạo sản phẩm hay giá.
+- Cấu hình backend: `ANTHROPIC_API_KEY` (bắt buộc để bật AI), `ASSISTANT_MODEL` (mặc định `claude-opus-5-5`), `ASSISTANT_EFFORT` (mặc định `low`). Khi chưa có khóa, endpoint chạy chế độ **tra cứu database** (không có AI) để demo vẫn hoạt động.
+- Giới hạn: 12 câu hỏi/phút và 120 câu/giờ mỗi IP (bộ đếm trong tiến trình), câu hỏi tối đa 800 ký tự. Log chỉ ghi mã yêu cầu, ý định, công cụ đã gọi, số ứng viên, độ trễ, token — không ghi nội dung hội thoại.
+- Hội thoại chỉ lưu trong `sessionStorage` của tab; nút làm mới xoá phiên. Mỗi lượt gửi kèm ID các thẻ sản phẩm đã hiện; backend đọc lại tên từ DB và đưa vào lịch sử để trợ lý hiểu "mẫu thứ 2", "nó", "rẻ hơn", "hãng khác".
+- Khi chưa có khóa AI, chế độ tra cứu vẫn hiểu hội thoại nhiều lượt bằng quy tắc cố định (`search-conversation.ts`): nhớ danh mục/hãng/khoảng giá/thông số ("55 inch", "trên 300 lít") của các lượt trước, hiểu câu nối tiếp ("còn LG thì sao", "dưới 10 triệu", "mẫu khác", "rẻ hơn"), trả lời chi tiết/so sánh các thẻ vừa hiện ("mẫu thứ 2 bảo hành bao lâu", "so sánh 2 mẫu đầu"). Đây không phải AI: câu hỏi tự do ngoài các mẫu trên vẫn cần bật Claude. Khách đã đăng nhập chuyển sang chat nhân viên ngay trong widget; khách chưa đăng nhập được dẫn sang Zalo.
+- AI dùng thông số kỹ thuật có cấu trúc (mục dưới) để lọc/sắp xếp (`spec_filters`, `sort: spec_asc|spec_desc`) và xem độ phủ dữ liệu (`spec_coverage`); sản phẩm thiếu thông số được báo là "chưa có dữ liệu", không bị coi là không đạt.
+- Kiểm thử: `cd backend && npx jest src/assistant`.
+
+### Thông số kỹ thuật sản phẩm
+
+**Thay đổi schema:** chạy `database/migrations/038_product_specifications.sql` (thêm `product.specifications JSON NULL` và `product.specifications_source VARCHAR(255) NULL`). Backend mới đọc hai cột này nên **phải chạy migration trước khi khởi động lại backend**.
+
+- Bộ thông số chuẩn theo danh mục nằm ở `backend/src/products/product-specs.ts` (tủ lạnh: dung tích, kiểu tủ, Inverter, điện năng, kích thước…; máy giặt, máy sấy, điều hoà, tivi, máy lọc nước, bình nóng lạnh, gia dụng). Đây là nguồn duy nhất: backend kiểm tra kiểu/khoảng giá trị khi lưu, frontend lấy định nghĩa qua `GET /api/products/spec-definitions`. Thêm danh mục mới: thêm mục vào `SPEC_DEFINITIONS`, không cần đổi schema.
+- Nhập ở **Quản trị → Sản phẩm → Sửa**, phần "Thông số kỹ thuật", kèm ô "Nguồn thông số". Để trống = chưa có dữ liệu; đổi danh mục chỉ giữ các thông số danh mục mới cũng có.
+- API công khai trả `specifications`, `specificationsSource` và `specificationRows` (đã gắn nhãn, đơn vị); trang chi tiết sản phẩm hiện bảng "Thông số kỹ thuật", thẻ sản phẩm của trợ lý AI hiện tối đa 4 thông số chính.
+- Điền nhanh dữ liệu có sẵn: `cd backend && npm run specs:suggest` tách thông số đã ghi rõ trong **tên** sản phẩm (ví dụ "469 lít", "Inverter", "4K 55 inch") bằng quy tắc cố định, không dùng AI, chỉ in đề xuất. Thêm `-- --apply` để lưu vào các sản phẩm chưa có thông số, với nguồn "Tách từ tên sản phẩm — cần kiểm tra" để nhân viên rà lại.
+- Chưa hỗ trợ cột thông số trong file Excel nhập/xuất sản phẩm.

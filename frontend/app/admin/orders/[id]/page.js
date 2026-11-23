@@ -10,7 +10,7 @@ import { PageHead } from "@/components/AdminShell";
 import LocationPicker from "@/components/LocationPicker";
 import CancelOrderModal from "@/components/CancelOrderModal";
 import OrderTimeline from "@/components/OrderTimeline";
-import { Empty, Field, Loading, Modal, OrderBadge } from "@/components/ui";
+import { AdminOrderDetailSkeleton, Empty, Field, Loading, Modal, OrderBadge } from "@/components/ui";
 
 
 function Detail() {
@@ -24,7 +24,7 @@ function Detail() {
   const [loc, setLoc] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const o = state.orders.find((x) => x.id === Number(id));
-  if (loading) return <Loading />;
+  if (loading) return <AdminOrderDetailSkeleton />;
   if (failed || !o || !o.serverId) return <div className="panel"><Empty title="Không tìm thấy đơn" action={<Link className="btn" href="/admin/orders">Về danh sách</Link>} /></div>;
   const install = o.items.reduce((s, it) => s + (it.install || 0) * it.qty, 0);
   const canEditLoc = !["SCHEDULED", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(o.status);

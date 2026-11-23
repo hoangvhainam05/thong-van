@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { api, loadToken } from '@/lib/api';
 import RemoteTracking from '@/components/RemoteTracking';
-import { Loading } from '@/components/ui';
+import { TrackingSkeleton } from '@/components/ui';
 import { playSuccess } from '@/lib/audio-juice';
 
 function Detail() {
@@ -66,7 +66,7 @@ function Detail() {
     }
   }, [params, tracking]);
 
-  if (loading) return <Loading />;
+  if (loading) return <TrackingSkeleton />;
   return (
     <div className="stack">
       <Link href="/account/orders" className="small muted">‹ Đơn hàng của tôi</Link>
@@ -95,7 +95,7 @@ function Detail() {
 
 export default function OrderDetailPage() {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<TrackingSkeleton />}>
       <Detail />
     </Suspense>
   );

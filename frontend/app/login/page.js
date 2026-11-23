@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { homeFor } from "@/lib/rbac";
-import { Field, Loading } from "@/components/ui";
+import { AuthSkeleton, Field, Loading } from "@/components/ui";
 
 
 function isAllowedNext(next, role, perms = []) {
@@ -32,7 +32,7 @@ function LoginForm() {
     }
   }, [ready, user, state?.roleMatrix, router]);
 
-  if (!ready || user) return <Loading />;
+  if (!ready || user) return <AuthSkeleton />;
 
   const go = async (identifier, password) => {
     if (busy) return;
@@ -128,5 +128,5 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
-  return <Suspense fallback={<Loading />}><LoginForm /></Suspense>;
+  return <Suspense fallback={<AuthSkeleton />}><LoginForm /></Suspense>;
 }

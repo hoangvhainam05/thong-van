@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Loading, Notice } from "@/components/ui";
+import { Notice, SkeletonForm, ThemeToggle } from "@/components/ui";
 
 function Settings() {
   const [data, setData] = useState(null);
@@ -109,8 +109,19 @@ function Settings() {
       {error && <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}
       {message && <Notice tone="ok" autoDismiss={3000} onDismiss={() => setMessage("")}>{message}</Notice>}
 
+      {/* Tuỳ chọn giao diện làm việc */}
+      <section className="panel panel-pad stack-sm" style={{ marginBottom: 20 }}>
+        <div className="row between" style={{ alignItems: "center" }}>
+          <div>
+            <h3 className="section-title">Chế độ giao diện làm việc (Theme Mode)</h3>
+            <p className="small muted">Chọn hiển thị giao diện Sáng, Tối hoặc Tự động đồng bộ theo thiết bị hệ điều hành.</p>
+          </div>
+          <ThemeToggle variant="segmented" />
+        </div>
+      </section>
+
       {!form ? (
-        !error && <Loading />
+        !error && <SkeletonForm fields={8} twoColumns />
       ) : (
         <form onSubmit={save} className="stack-md">
           {/* Nhóm 1: Chính sách phí vận chuyển */}

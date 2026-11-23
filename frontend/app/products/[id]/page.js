@@ -9,7 +9,7 @@ import { vnd } from "@/lib/format";
 import Art from "@/components/Art";
 import ProductCard from "@/components/ProductCard";
 import ProductReviews from "@/components/ProductReviews";
-import { Empty, Loading } from "@/components/ui";
+import { Empty, ProductDetailSkeleton } from "@/components/ui";
 import { playSuccess, playTap } from "@/lib/audio-juice";
 import {
   ShieldCheck,
@@ -66,7 +66,7 @@ export default function ProductDetail() {
     });
   }, [selectedImage]);
 
-  if (!ready || catalogStatus === "loading") return <Loading message="Đang tải thông tin sản phẩm…" />;
+  if (!ready || catalogStatus === "loading") return <ProductDetailSkeleton />;
   if (catalogStatus === "error")
     return (
       <div className="panel">
@@ -369,7 +369,7 @@ export default function ProductDetail() {
 
           <div className="price-box" style={{ background: "var(--ground)", padding: "16px 20px", borderRadius: "var(--r-lg)", border: "1px solid var(--line-soft)" }}>
             {p.oldPrice && <div className="strike" style={{ fontSize: 16 }}>{vnd(p.oldPrice)}</div>}
-            <div className="price" style={{ fontSize: 32, color: "var(--road-deep)" }}>
+            <div className="price" style={{ fontSize: 32, color: "var(--road)" }}>
               {vnd(p.price)}
             </div>
           </div>
@@ -377,7 +377,7 @@ export default function ProductDetail() {
           <p style={{ lineHeight: 1.65, color: "var(--ink)" }}>{p.description}</p>
 
           {/* Key Specs Card */}
-          <div className="panel panel-pad stack-sm small" style={{ background: "#ffffff" }}>
+          <div className="panel panel-pad stack-sm small">
             <div className="row between">
               <span className="muted row" style={{ gap: 6, alignItems: "center" }}>
                 <ShieldCheck size={16} color="var(--go)" /> Thời hạn bảo hành
@@ -414,30 +414,45 @@ export default function ProductDetail() {
             </div>
           </div>
 
+          {(p.specificationRows || []).length > 0 && (
+            <section className="panel panel-pad product-specs" aria-labelledby="product-specs-title">
+              <h2 id="product-specs-title">Thông số kỹ thuật</h2>
+              <dl>
+                {p.specificationRows.map((row) => (
+                  <div key={row.key}><dt>{row.label}</dt><dd>{row.display}</dd></div>
+                ))}
+              </dl>
+              {p.specificationsSource && <p className="tiny muted">Nguồn: {p.specificationsSource}</p>}
+            </section>
+          )}
+
           {/* Actions */}
           <div className="product-actions-bar">
-            <div className="seg" aria-label="Số lượng">
-              <button
-                onClick={() => {
-                  playTap();
-                  setQty((q) => Math.max(1, q - 1));
-                }}
-                aria-label="Giảm số lượng"
-              >
-                −
-              </button>
-              <button aria-pressed="false" style={{ minWidth: 46, cursor: "default", fontWeight: 700 }}>
-                {qty}
-              </button>
-              <button
-                onClick={() => {
-                  playTap();
-                  setQty((q) => Math.min(10, p.stock, q + 1));
-                }}
-                aria-label="Tăng số lượng"
-              >
-                +
-              </button>
+            <div className="product-qty-row">
+              <span className="small muted strong">Số lượng:</span>
+              <div className="seg" aria-label="Số lượng">
+                <button
+                  onClick={() => {
+                    playTap();
+                    setQty((q) => Math.max(1, q - 1));
+                  }}
+                  aria-label="Giảm số lượng"
+                >
+                  −
+                </button>
+                <button aria-pressed="false" style={{ minWidth: 46, cursor: "default", fontWeight: 700 }}>
+                  {qty}
+                </button>
+                <button
+                  onClick={() => {
+                    playTap();
+                    setQty((q) => Math.min(10, p.stock, q + 1));
+                  }}
+                  aria-label="Tăng số lượng"
+                >
+                  +
+                </button>
+              </div>
             </div>
 
             <div className="product-actions-btns">

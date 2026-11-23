@@ -74,6 +74,9 @@ CREATE TABLE product (
   maintenance_interval_months INT NULL,
   stock           INT           NOT NULL DEFAULT 10,
   description     TEXT          NULL,
+  -- Thông số kỹ thuật theo danh mục (JSON phẳng, xem product-specs.ts); NULL = chưa có dữ liệu
+  specifications  JSON          NULL,
+  specifications_source VARCHAR(255) NULL,
   rating          DECIMAL(2,1)  NOT NULL DEFAULT 0,
   sold            INT           NOT NULL DEFAULT 0,
   active          TINYINT(1)    NOT NULL DEFAULT 1,
@@ -483,4 +486,36 @@ CREATE TABLE payment_support_request (
   INDEX idx_payment_support_order (order_id),
   CONSTRAINT fk_payment_support_order FOREIGN KEY (order_id) REFERENCES orders(id),
   CONSTRAINT fk_payment_support_customer FOREIGN KEY (customer_id) REFERENCES customer(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE support_chat_message (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_id INT NOT NULL,
+  sender_id INT NOT NULL,
+  sender_role VARCHAR(32) NOT NULL,
+  sender_name VARCHAR(120) NOT NULL,
+  body TEXT NOT NULL,
+  attachment_url VARCHAR(1000) NULL,
+  sent_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  edited_at DATETIME(6) NULL,
+  deleted_at DATETIME(6) NULL,
+  deleted_by INT NULL,
+  CONSTRAINT fk_support_chat_customer FOREIGN KEY (customer_id) REFERENCES customer(id) ON DELETE CASCADE,
+  CONSTRAINT fk_support_chat_sender FOREIGN KEY (sender_id) REFERENCES `user`(id) ON DELETE CASCADE,
+  CONSTRAINT fk_support_chat_deleted_by FOREIGN KEY (deleted_by) REFERENCES `user`(id) ON DELETE SET NULL,
+  INDEX idx_support_chat_thread (customer_id, id),
+  INDEX idx_support_chat_latest (customer_id, sent_at),
+  INDEX idx_support_chat_visible (customer_id, deleted_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE support_chat_read_state (
+  user_id INT NOT NULL,
+  customer_id INT NOT NULL,
+  last_read_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  hidden_before_message_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (user_id, customer_id),
+  CONSTRAINT fk_support_chat_read_user FOREIGN KEY (user_id) REFERENCES `user`(id) ON DELETE CASCADE,
+  CONSTRAINT fk_support_chat_read_customer FOREIGN KEY (customer_id) REFERENCES customer(id) ON DELETE CASCADE,
+  INDEX idx_support_chat_read_customer (customer_id, last_read_message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

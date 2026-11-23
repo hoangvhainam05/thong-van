@@ -10,10 +10,12 @@ import { PageHead } from "@/components/AdminShell";
 import Art from "@/components/Art";
 import { Field, Modal, Notice } from "@/components/ui";
 import CategoryCombobox from "@/components/CategoryCombobox";
+import ProductSpecsFields from "@/components/ProductSpecsFields";
+import { cleanSpecs, useSpecDefinitions } from "@/lib/product-specs";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { createProductWorkbook, readProductWorkbook } from "@/lib/product-excel";
 
-const EMPTY = { name: "", brand: "", category: "", costPrice: null, price: "", oldPrice: null, volume: 0.3, weight: 20, packageLengthCm: null, packageWidthCm: null, packageHeightCm: null, packageWeightKg: null, install: 15, warranty: 12, maintenanceIntervalMonths: null, stock: 10, active: true, description: "" };
+const EMPTY = { name: "", brand: "", category: "", costPrice: null, price: "", oldPrice: null, volume: 0.3, weight: 20, packageLengthCm: null, packageWidthCm: null, packageHeightCm: null, packageWeightKg: null, install: 15, warranty: 12, maintenanceIntervalMonths: null, stock: 10, active: true, description: "", specifications: {}, specificationsSource: "" };
 
 const IMPORT_COLUMNS = [
   ["Tên sản phẩm", "name"], ["Hãng", "brand"], ["Danh mục", "category"],
@@ -302,6 +304,7 @@ function Products() {
   const [confirmDeleteProduct, setConfirmDeleteProduct] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
   const [cat, setCat] = useState("");
+  const { definitions: specDefinitions } = useSpecDefinitions();
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -375,7 +378,7 @@ function Products() {
         if (item.replaceImageIndex == null) images.push(uploaded[index]);
         else images[item.replaceImageIndex] = uploaded[index];
       });
-      const saved = await actions.saveProduct({ ...edit, images, price: Number(edit.price), costPrice: edit.costPrice === "" || edit.costPrice == null ? null : Number(edit.costPrice), oldPrice: edit.oldPrice ? Number(edit.oldPrice) : null, volume: Number(edit.volume), weight: Number(edit.weight), packageLengthCm: edit.packageLengthCm ? Number(edit.packageLengthCm) : null, packageWidthCm: edit.packageWidthCm ? Number(edit.packageWidthCm) : null, packageHeightCm: edit.packageHeightCm ? Number(edit.packageHeightCm) : null, packageWeightKg: edit.packageWeightKg ? Number(edit.packageWeightKg) : null, install: Number(edit.install), stock: Number(edit.stock), warranty: Number(edit.warranty), maintenanceIntervalMonths: edit.maintenanceIntervalMonths ? Number(edit.maintenanceIntervalMonths) : null });
+      const saved = await actions.saveProduct({ ...edit, images, price: Number(edit.price), costPrice: edit.costPrice === "" || edit.costPrice == null ? null : Number(edit.costPrice), oldPrice: edit.oldPrice ? Number(edit.oldPrice) : null, volume: Number(edit.volume), weight: Number(edit.weight), packageLengthCm: edit.packageLengthCm ? Number(edit.packageLengthCm) : null, packageWidthCm: edit.packageWidthCm ? Number(edit.packageWidthCm) : null, packageHeightCm: edit.packageHeightCm ? Number(edit.packageHeightCm) : null, packageWeightKg: edit.packageWeightKg ? Number(edit.packageWeightKg) : null, install: Number(edit.install), stock: Number(edit.stock), warranty: Number(edit.warranty), maintenanceIntervalMonths: edit.maintenanceIntervalMonths ? Number(edit.maintenanceIntervalMonths) : null, specifications: cleanSpecs(specDefinitions, edit.category, edit.specifications), specificationsSource: edit.specificationsSource?.trim() || null });
       if (!saved) { setFormError("Không lưu được sản phẩm. Vui lòng kiểm tra thông báo và thử lại."); return; }
       setEdit(null);
       setImageFiles([]);
@@ -630,6 +633,11 @@ function Products() {
             <div><span className="tiny muted">Kích thước kiện (D × R × C)</span><div>{[viewing.packageLengthCm, viewing.packageWidthCm, viewing.packageHeightCm].some((x) => x != null) ? `${viewing.packageLengthCm ?? "—"} × ${viewing.packageWidthCm ?? "—"} × ${viewing.packageHeightCm ?? "—"} cm` : "—"}</div></div>
             <div><span className="tiny muted">Trọng lượng kiện</span><div>{viewing.packageWeightKg == null ? "—" : `${viewing.packageWeightKg} kg`}</div></div>
           </div>
+          <h4 style={{ margin: "20px 0 8px" }}>Thông số kỹ thuật</h4>
+          {(viewing.specificationRows || []).length
+            ? <div className="form-grid">{viewing.specificationRows.map((row) => <div key={row.key}><span className="tiny muted">{row.label}</span><div>{row.display}</div></div>)}</div>
+            : <p className="small muted">Chưa nhập thông số kỹ thuật.</p>}
+          {viewing.specificationsSource && <p className="tiny muted">Nguồn: {viewing.specificationsSource}</p>}
         </Modal>
       )}
 
@@ -758,6 +766,15 @@ function Products() {
             <Field label="Cao kiện hàng (cm)"><input className="input" type="number" min="0" step="0.1" value={edit.packageHeightCm ?? ""} onChange={set("packageHeightCm")} /></Field>
             <Field label="Trọng lượng kiện hàng (kg)"><input className="input" type="number" min="0" step="0.01" value={edit.packageWeightKg ?? ""} onChange={set("packageWeightKg")} /></Field>
             <Field label="Mô tả" full><textarea className="input" rows={3} value={edit.description} onChange={set("description")} /></Field>
+            <ProductSpecsFields
+              definitions={specDefinitions}
+              category={edit.category}
+              specs={edit.specifications}
+              source={edit.specificationsSource}
+              disabled={saving}
+              onChange={(specifications) => setEdit((prev) => ({ ...prev, specifications }))}
+              onSourceChange={(specificationsSource) => setEdit((prev) => ({ ...prev, specificationsSource }))}
+            />
             <Field label="Ảnh sản phẩm" full>
               <div className="stack-sm">
                 <label className="product-image-picker">

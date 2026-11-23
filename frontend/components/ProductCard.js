@@ -10,7 +10,7 @@ import TiltCard from "./TiltCard";
 import { playSuccess } from "@/lib/audio-juice";
 import { ShoppingCart, Star, Sparkles } from "lucide-react";
 
-export default function ProductCard({ p }) {
+export default function ProductCard({ p, isBanner = false, cardIndex = 0 }) {
   const router = useRouter();
   const { actions } = useStore();
   const [added, setAdded] = useState(false);
@@ -32,8 +32,9 @@ export default function ProductCard({ p }) {
   return (
     <TiltCard
       as="article"
-      className="product-card modern-game-card"
-      maxTilt={6}
+      className={`product-card modern-game-card ${isBanner ? "banner-3d-card" : ""}`}
+      maxTilt={isBanner ? 14 : 7}
+      data-card-index={cardIndex}
     >
       <Link
         href={`/products/${p.id}`}

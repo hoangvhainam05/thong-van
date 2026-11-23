@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
 import ShopShell from "./ShopShell";
 import { Toasts } from "./ui";
+import SupportChat from "./SupportChat";
 
 // Chọn khung giao diện theo khu vực: cửa hàng, quản trị (/admin), tài xế (/driver), đăng nhập.
 export default function AppShell({ children }) {
@@ -13,6 +14,7 @@ export default function AppShell({ children }) {
   return (
     <>
       {bare ? children : <ShopShell>{children}</ShopShell>}
+      <SupportChat />
       <Toasts items={toasts} />
     </>
   );

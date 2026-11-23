@@ -17,9 +17,11 @@
     "test:delivery": "node scripts/smoke-delivery.mjs",
     "test:tracking": "node scripts/smoke-tracking.mjs",
     "test:admin": "node scripts/smoke-admin.mjs",
-    "test:warranty": "node scripts/smoke-warranty.mjs"
+    "test:warranty": "node scripts/smoke-warranty.mjs",
+    "specs:suggest": "ts-node --transpile-only scripts/suggest-specs-from-names.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
@@ -34,7 +36,8 @@
     "nodemailer": "^10.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^0.3.20"
+    "typeorm": "^0.3.20",
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",

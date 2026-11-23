@@ -5,9 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { useCategories } from "@/lib/categories";
 import ProductCard from "@/components/ProductCard";
-import { Empty, Loading } from "@/components/ui";
+import { Empty, ProductCatalogSkeleton } from "@/components/ui";
 
-import { SlidersHorizontal, RotateCcw, ArrowDown, ArrowUp, BadgePercent, Check, ChevronDown, Flame, Search } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, ArrowDown, ArrowUp, BadgePercent, Check, ChevronDown, ChevronLeft, ChevronRight, Flame, Search } from "lucide-react";
+
+const PRODUCTS_PER_PAGE = 30;
 
 const PRICE = [
   ["all", "Mọi mức giá"],
@@ -204,6 +206,7 @@ function Catalog() {
   const [brandOpen, setBrandOpen] = useState(false);
   const [sort, setSort] = useState(params.get("sort") || "popular");
   const [sortOpen, setSortOpen] = useState(false);
+  const [page, setPage] = useState(1);
   const sortPickerRef = useRef(null);
   const sortTriggerRef = useRef(null);
   const sortOptionRefs = useRef([]);
@@ -281,6 +284,13 @@ function Catalog() {
     return [...l].sort(sorters[sort]);
   }, [ready, state, categoryFilters, q, brands, price, minimumRating, onlyDiscounted, onlyInStock, installFilter, warrantyFilter, sort]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [list]);
+
+  const pageCount = Math.ceil(list.length / PRODUCTS_PER_PAGE);
+  const visibleProducts = list.slice((page - 1) * PRODUCTS_PER_PAGE, page * PRODUCTS_PER_PAGE);
+
   const updateCategoryFilters = (nextCategories) => {
     setCategoryFilters(nextCategories);
     const nextParams = new URLSearchParams(params.toString());
@@ -292,7 +302,7 @@ function Catalog() {
     router.push(`/products${queryString ? `?${queryString}` : ""}`);
   };
 
-  if (!ready || catalogStatus === "loading") return <Loading message="Đang tải danh mục sản phẩm…" />;
+  if (!ready || catalogStatus === "loading") return <ProductCatalogSkeleton />;
   if (catalogStatus === "error")
     return (
       <div className="panel">
@@ -461,7 +471,6 @@ function Catalog() {
         <div className="row between" style={{ marginBottom: 16, alignItems: "baseline" }}>
           <div>
             <h1 style={{ fontSize: 26 }}>{title}</h1>
-            <p className="small muted">{list.length} sản phẩm sẵn sàng giao và lắp đặt</p>
           </div>
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
             <span className="small muted hide-sm">Sắp xếp:</span>
@@ -526,7 +535,7 @@ function Catalog() {
 
         {list.length ? (
           <div className="product-grid">
-            {list.map((p) => (
+            {visibleProducts.map((p) => (
               <ProductCard key={p.id} p={p} />
             ))}
           </div>
@@ -537,6 +546,40 @@ function Catalog() {
             </Empty>
           </div>
         )}
+        {pageCount > 1 && (
+          <nav className="catalog-pagination" aria-label="Phân trang sản phẩm">
+            <button
+              type="button"
+              className="catalog-page-button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page === 1}
+              aria-label="Trang trước"
+            >
+              <ChevronLeft size={17} />
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
+              <button
+                key={pageNumber}
+                type="button"
+                className={`catalog-page-button${pageNumber === page ? " is-current" : ""}`}
+                onClick={() => setPage(pageNumber)}
+                aria-current={pageNumber === page ? "page" : undefined}
+                aria-label={`Trang ${pageNumber}`}
+              >
+                {pageNumber}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="catalog-page-button"
+              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              disabled={page === pageCount}
+              aria-label="Trang tiếp theo"
+            >
+              <ChevronRight size={17} />
+            </button>
+          </nav>
+        )}
       </section>
     </div>
   );
@@ -544,7 +587,7 @@ function Catalog() {
 
 export default function ProductsPage() {
   return (
-    <Suspense fallback={<Loading message="Đang tải danh mục sản phẩm…" />}>
+    <Suspense fallback={<ProductCatalogSkeleton />}>
       <Catalog />
     </Suspense>
   );

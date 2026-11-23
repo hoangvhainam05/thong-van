@@ -10,7 +10,7 @@ import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import RouteMap, { ROUTE_COLORS } from "@/components/RouteMap";
 import Logistics3DSimulation from "@/components/Logistics3DSimulation";
-import { Empty, Loading, Modal, Notice, OrderBadge, RouteBadge } from "@/components/ui";
+import { Empty, Modal, Notice, OrderBadge, RouteBadge, SkeletonCard, SkeletonTable } from "@/components/ui";
 import { playSuccess } from "@/lib/audio-juice";
 import {
   Truck,
@@ -299,7 +299,16 @@ function Dispatch() {
           {error}
         </Notice>
       )}
-      {loading && <Loading />}
+      {loading && (
+        <div className="stack" style={{ gap: 18, marginBottom: 16 }}>
+          <div className="kpis">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonCard key={i} variant="kpi" />
+            ))}
+          </div>
+          <SkeletonTable rows={4} columns={5} />
+        </div>
+      )}
 
       {token && !loading && failedOrders.length > 0 && (
         <section className="panel panel-pad stack-sm" style={{ marginBottom: 16 }}>

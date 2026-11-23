@@ -69,6 +69,14 @@ export class Product {
   @Column({ type: 'text', nullable: true })
   description!: string | null;
 
+  /** Thông số kỹ thuật theo danh mục; khóa/kiểu xem products/product-specs.ts. */
+  @Column({ type: 'json', nullable: true })
+  specifications!: Record<string, number | boolean | string> | null;
+
+  /** Nguồn/ghi chú kiểm chứng thông số, ví dụ "Catalog Samsung 2026". */
+  @Column({ name: 'specifications_source', type: 'varchar', length: 255, nullable: true })
+  specificationsSource!: string | null;
+
   @Column({ type: 'decimal', precision: 2, scale: 1, default: 0 })
   rating!: string;
 

@@ -6,7 +6,7 @@ import { api, loadToken, hhmm } from "@/lib/api";
 import { QRCodeSVG } from "qrcode.react";
 import { useStore } from "@/lib/store";
 import { vnd, ymd } from "@/lib/format";
-import { Empty, Loading, Modal, RouteBadge } from "@/components/ui";
+import { DriverRouteSkeleton, Empty, Modal, RouteBadge } from "@/components/ui";
 import { playSuccess, playRadarPing } from "@/lib/audio-juice";
 import {
   Phone,
@@ -123,7 +123,7 @@ export default function DriverToday() {
     playSuccess();
   }
 
-  if (loading) return <Loading message="Đang tải lộ trình hôm nay…" />;
+  if (loading) return <DriverRouteSkeleton />;
 
   if (!routes.length) {
     return (
@@ -156,7 +156,6 @@ export default function DriverToday() {
             <section
               className="panel panel-pad modern-game-card stack-sm"
               style={{
-                background: "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)",
                 borderLeft: "5px solid var(--road)",
               }}
             >

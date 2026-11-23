@@ -7,6 +7,7 @@ import { CloudinaryService } from './cloudinary.service';
 import { CreateProductDto, SetProductVisibilityDto, UpdateProductDto } from './product.dto';
 import { CreateProductReviewDto, ReviewUploadSignatureDto } from './product-review.dto';
 import { ProductsService } from './products.service';
+import { SPEC_DEFINITIONS } from './product-specs';
 
 @Controller('api/products')
 export class ProductsController {
@@ -19,6 +20,12 @@ export class ProductsController {
   @Get()
   list() {
     return this.products.list();
+  }
+
+  /** Bộ thông số chuẩn theo danh mục cho form quản trị. */
+  @Get('spec-definitions')
+  specDefinitions() {
+    return SPEC_DEFINITIONS;
   }
 
   @Get(':id/reviews')

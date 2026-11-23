@@ -33,6 +33,8 @@ import { RoutesModule } from './routes/routes.module';
 import { SystemModule } from './system/system.module';
 import { TrackingModule } from './tracking/tracking.module';
 import { CustomerAddressesModule } from './customer-addresses/customer-addresses.module';
+import { ChatModule } from './chat/chat.module';
+import { AssistantModule } from './assistant/assistant.module';
 
 @Module({
   imports: [
@@ -49,6 +51,8 @@ import { CustomerAddressesModule } from './customer-addresses/customer-addresses
     TrackingModule,
     SystemModule,
     CustomerAddressesModule,
+    ChatModule,
+    AssistantModule,
   ],
 })
 export class AppModule {}

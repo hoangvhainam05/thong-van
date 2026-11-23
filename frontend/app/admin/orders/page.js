@@ -10,7 +10,7 @@ import { ORDER_STATUS, useStore } from "@/lib/store";
 import { addDays, dateLabel, vnd, ymd } from "@/lib/format";
 import { Can, RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Empty, Loading, OrderBadge, Seg, Tabs } from "@/components/ui";
+import { AdminTableSkeleton, Empty, OrderBadge, Seg, Tabs } from "@/components/ui";
 
 const PAGE = 25;
 
@@ -52,7 +52,7 @@ function Orders() {
   const selected = list.filter((o) => sel.includes(o.id));
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
-  if (ordersLoading) return <Loading />;
+  if (ordersLoading) return <AdminTableSkeleton title="Đơn hàng" />;
   if (ordersError) return <div className="notice bad">Không tải được đơn từ máy chủ. Vui lòng tải lại trang.</div>;
   return (
     <>
@@ -138,7 +138,7 @@ function Orders() {
 export default function OrdersPage() {
   return (
     <RequirePerm perm="order.view_all">
-      <Suspense fallback={<Loading />}><Orders /></Suspense>
+      <Suspense fallback={<AdminTableSkeleton title="Đơn hàng" />}><Orders /></Suspense>
     </RequirePerm>
   );
 }

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
-import { Field, Loading } from "@/components/ui";
+import { AuthSkeleton, Field, Loading } from "@/components/ui";
 import { playSuccess } from "@/lib/audio-juice";
 
 export default function RegisterPage() {
@@ -16,7 +16,7 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  if (!ready) return <Loading />;
+  if (!ready) return <AuthSkeleton />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e) => {

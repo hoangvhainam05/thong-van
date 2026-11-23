@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { homeFor, PERMISSION_LABEL, ROLES } from "@/lib/rbac";
-import { Loading } from "./ui";
+import { AdminDashboardSkeleton, DriverRouteSkeleton, OrderListSkeleton } from "./ui";
 
 // Chặn trang theo quyền. Chưa đăng nhập -> chuyển tới /login?next=...
 // Đã đăng nhập nhưng thiếu quyền -> màn hình 403 (không chuyển hướng, để người dùng biết vì sao).
@@ -19,7 +19,11 @@ export function RequirePerm({ perm, anyOf, children }) {
     if (needLogin) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [needLogin, pathname, router]);
 
-  if (!store.ready || needLogin) return <Loading />;
+  if (!store.ready || needLogin) {
+    if (pathname?.startsWith("/admin")) return <AdminDashboardSkeleton />;
+    if (pathname?.startsWith("/driver")) return <DriverRouteSkeleton />;
+    return <OrderListSkeleton />;
+  }
   const perms = anyOf || [perm];
   if (!perms.some((p) => store.can(p))) return <Forbidden perm={perms[0]} />;
   return children;

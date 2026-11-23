@@ -8,7 +8,7 @@ import { api, loadToken } from "@/lib/api";
 import { addDays, dateLabel, vnd, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import LocationPicker from "@/components/LocationPicker";
-import { Empty, Field, Loading, Modal } from "@/components/ui";
+import { CheckoutSkeleton, Empty, Field, Modal } from "@/components/ui";
 import { QRCodeSVG } from "qrcode.react";
 import confetti from "canvas-confetti";
 import { playSuccess } from "@/lib/audio-juice";
@@ -207,7 +207,7 @@ function Checkout() {
     if (selected && isSelectedWindowTooEarly(selected)) setWin("day");
   }, [deliveryType, date, shippingQuote?.deliveryWindowDate, etaClock, win, custom]);
 
-  if (catalogStatus === 'loading' || shippingStatus === 'loading') return <Loading />;
+  if (catalogStatus === 'loading' || shippingStatus === 'loading') return <CheckoutSkeleton />;
   if (catalogStatus !== 'ready' || shippingStatus !== 'ready') return <div className="notice bad">Không tải được sản phẩm hoặc phí giao hàng. Vui lòng tải lại trang.</div>;
 
   if (!paymentModal && !lines.length && isDirectPurchase) return <div className="panel"><Empty title="Sản phẩm không còn bán" action={<Link href="/products" className="btn">Chọn sản phẩm</Link>} /></div>;
@@ -450,7 +450,7 @@ function Checkout() {
                       placeholder="Nhập số nhà, ngõ, tên đường, phường, quận..."
                     />
                     {suggestions.length > 0 && (
-                      <div className="map-results" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "#fff", boxShadow: "0 6px 18px rgba(0,0,0,0.18)", marginTop: 4, maxHeight: 180, overflowY: "auto", borderRadius: "var(--r-sm)" }}>
+                      <div className="map-results" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "var(--paper-elevated)", border: "1px solid var(--line)", boxShadow: "var(--shadow-lg)", marginTop: 4, maxHeight: 180, overflowY: "auto", borderRadius: "var(--r-sm)" }}>
                         {suggestions.map((item) => (
                           <button
                             type="button"
@@ -585,5 +585,5 @@ function Checkout() {
 }
 
 export default function CheckoutPage() {
-  return <Suspense fallback={<Loading />}><RequirePerm perm="order.place"><Checkout /></RequirePerm></Suspense>;
+  return <Suspense fallback={<CheckoutSkeleton />}><RequirePerm perm="order.place"><Checkout /></RequirePerm></Suspense>;
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { Empty, Loading } from "@/components/ui";
+import { Empty, SkeletonList } from "@/components/ui";
 
 import { Bell, CheckCheck, ShieldAlert, Sparkles } from "lucide-react";
 
@@ -43,7 +43,7 @@ export default function Notifications() {
     }
   }
 
-  if (!data && !error) return <Loading message="Đang tải thông báo…" />;
+  if (!data && !error) return <SkeletonList count={5} hasAvatar={false} lines={2} />;
 
   return (
     <div className="stack" style={{ gap: 20 }}>

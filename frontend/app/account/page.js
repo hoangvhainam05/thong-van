@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { homeFor } from "@/lib/rbac";
-import { Loading } from "@/components/ui";
+import { OrderListSkeleton } from "@/components/ui";
 
 export default function AccountIndexPage() {
   const { ready, user, state } = useStore();
@@ -23,5 +23,5 @@ export default function AccountIndexPage() {
     }
   }, [ready, user, state?.roleMatrix, router]);
 
-  return <Loading />;
+  return <OrderListSkeleton />;
 }

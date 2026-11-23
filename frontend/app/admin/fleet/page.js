@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Field, Modal, Tabs, Notice } from "@/components/ui";
+import { AdminTableSkeleton, Field, Modal, Tabs, Notice } from "@/components/ui";
 
 function Fleet() {
   const [tab, setTab] = useState("drivers");
@@ -14,6 +14,7 @@ function Fleet() {
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => { setToken(loadToken()); }, []);
   async function refresh(credential = token) {
@@ -28,6 +29,8 @@ function Fleet() {
       setError("");
     } catch (err) {
       setError(err.message || "Không tải được dữ liệu xe và tài xế.");
+    } finally {
+      setLoading(false);
     }
   }
   useEffect(() => { if (token) refresh(token); }, [token]);
@@ -72,6 +75,8 @@ function Fleet() {
       setBusy(false);
     }
   }
+
+  if (loading) return <AdminTableSkeleton title="Tài xế và xe" />;
 
   return <>
     <PageHead title="Tài xế và xe" sub="Năng lực vận chuyển được dùng trực tiếp trong tối ưu tuyến.">

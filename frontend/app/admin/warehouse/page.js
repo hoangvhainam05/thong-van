@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Loading, Notice } from "@/components/ui";
+import { Notice, SkeletonForm } from "@/components/ui";
 import LocationPicker from "@/components/LocationPicker";
 
 function Warehouse() {
@@ -28,7 +28,7 @@ function Warehouse() {
     <PageHead title="Kho xuất hàng" sub="Cập nhật địa chỉ và vị trí xuất phát cho các tuyến giao hàng." />
     {error && <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}
     {message && <Notice tone="ok" autoDismiss={3000} onDismiss={() => setMessage("")}>{message}</Notice>}
-    {!form ? (!error && <Loading />) : <form className="panel panel-pad stack-sm" onSubmit={save}>
+    {!form ? (!error && <SkeletonForm fields={4} />) : <form className="panel panel-pad stack-sm" onSubmit={save}>
       <label className="field"><span>Tên kho</span><input className="input" required maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
       <label className="field"><span>Địa chỉ kho</span><input className="input" required maxLength={255} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></label>
       <div className="grid-2">

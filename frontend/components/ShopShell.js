@@ -8,6 +8,7 @@ import { useCategories } from "@/lib/categories";
 import { homeFor, ROLES } from "@/lib/rbac";
 import { api, loadToken } from "@/lib/api";
 import { Avatar } from "./ui";
+import ThemeToggle from "./ThemeToggle";
 import { vnd } from "@/lib/format";
 
 import {
@@ -350,6 +351,12 @@ function MobileSidebar({ open, onClose }) {
               </>
             )}
           </nav>
+
+          <div className="shop-sidebar-divider" />
+          <div className="shop-sidebar-section-title">Giao diện</div>
+          <div style={{ padding: "6px 14px 14px" }}>
+            <ThemeToggle variant="segmented" />
+          </div>
         </div>
       </aside>
     </>
@@ -694,6 +701,8 @@ export default function ShopShell({ children }) {
               {cartCount > 0 && <span className="pill cart-bounce">{cartCount}</span>}
             </Link>
 
+            <ThemeToggle variant="dropdown" className="hide-xs" />
+
             <div className="nav-divider" />
 
             <UserMenu />
@@ -745,16 +754,6 @@ export default function ShopShell({ children }) {
             <p style={{ marginTop: 12 }}>
               <Link href="/track" className="small strong" style={{ color: "var(--road)" }}>
                 Tra cứu lộ trình đơn hàng →
-              </Link>
-            </p>
-          </div>
-
-          <div>
-            <h4>Dành cho nhân viên</h4>
-            <p>Khu vực nội bộ dành cho Điều phối viên, Bán hàng và Đội xe giao nhận:</p>
-            <p style={{ marginTop: 10 }}>
-              <Link href="/login" className="btn secondary sm btn-tactile">
-                Đăng nhập trang làm việc
               </Link>
             </p>
           </div>

@@ -209,7 +209,7 @@ export default function Profile() {
                     required
                   />
                   {suggestions.length > 0 && (
-                    <div className="map-results" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "#fff", boxShadow: "0 6px 18px rgba(0,0,0,0.18)", marginTop: 4, maxHeight: 180, overflowY: "auto", borderRadius: "var(--r-sm)" }}>
+                    <div className="map-results" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "var(--paper-elevated)", border: "1px solid var(--line)", boxShadow: "var(--shadow-lg)", marginTop: 4, maxHeight: 180, overflowY: "auto", borderRadius: "var(--r-sm)" }}>
                       {suggestions.map((item) => (
                         <button
                           type="button"

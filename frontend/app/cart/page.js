@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { vnd } from "@/lib/format";
 import Art from "@/components/Art";
-import { Empty, Loading } from "@/components/ui";
+import { CartSkeleton, Empty } from "@/components/ui";
 
 import { ArrowRight, Trash2, AlertTriangle, Star } from "lucide-react";
 
@@ -31,7 +31,7 @@ export default function CartPage() {
   const { ready, state, actions, user, can, catalogStatus, shippingStatus } = useStore();
   const router = useRouter();
   const [selectedProductIds, setSelectedProductIds] = useState(null);
-  if (!ready || catalogStatus === 'loading' || shippingStatus === 'loading') return <Loading />;
+  if (!ready || catalogStatus === 'loading' || shippingStatus === 'loading') return <CartSkeleton />;
   if (catalogStatus !== 'ready' || shippingStatus !== 'ready') return <div className="notice bad">Không tải được sản phẩm hoặc phí giao hàng. Vui lòng tải lại trang.</div>;
   const lines = state.cart.map((l) => ({ ...l, p: state.products.find((x) => x.id === l.productId) })).filter((l) => l.p);
   const selectedIds = selectedProductIds ?? lines.map((line) => String(line.productId));

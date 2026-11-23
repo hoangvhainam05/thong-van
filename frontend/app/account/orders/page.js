@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
 import { dateLabel, vnd } from "@/lib/format";
-import { Empty, Loading, OrderBadge, Tabs } from "@/components/ui";
+import { Empty, OrderBadge, OrderListSkeleton, Tabs } from "@/components/ui";
 
 import { Package, Calendar, Clock, ChevronRight } from "lucide-react";
 
@@ -43,7 +43,7 @@ export default function MyOrders() {
     };
   }, []);
 
-  if (loading) return <Loading message="Đang tải danh sách đơn hàng…" />;
+  if (loading) return <OrderListSkeleton />;
 
   const filteredOrders = orders.filter((o) => GROUPS[tab].includes(o.status));
 

@@ -2,6 +2,7 @@ import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsObject,
   IsArray,
   ArrayMaxSize,
   ValidateNested,
@@ -102,6 +103,13 @@ export class CreateProductDto {
 
   @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ProductImageDto)
   images?: ProductImageDto[];
+
+  /** Thông số theo danh mục; được kiểm tra với SPEC_DEFINITIONS trong ProductsService. null = xoá. */
+  @IsOptional() @IsObject()
+  specifications?: Record<string, unknown> | null;
+
+  @IsOptional() @IsString() @MaxLength(255)
+  specificationsSource?: string | null;
 
   @IsOptional()
   @IsString()

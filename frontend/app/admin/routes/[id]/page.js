@@ -8,7 +8,7 @@ import { dateLabel, num } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import RouteMap from "@/components/RouteMap";
-import { Empty, Loading, RouteBadge } from "@/components/ui";
+import { AdminRouteDetailSkeleton, Empty, Loading, RouteBadge } from "@/components/ui";
 
 function RouteDetail() {
   const { id } = useParams();
@@ -34,7 +34,7 @@ function RouteDetail() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <Loading />;
+  if (loading) return <AdminRouteDetailSkeleton />;
   if (error) return <div className="panel"><Empty title="Không tải được tuyến">{error} <Link href="/admin/dispatch">Về điều phối</Link></Empty></div>;
   if (!route) return <div className="panel"><Empty title="Không tìm thấy tuyến" /></div>;
 

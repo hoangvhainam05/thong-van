@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, loadToken } from "@/lib/api";
-import { Empty, Loading, Modal } from "@/components/ui";
+import { Empty, Modal, SkeletonList } from "@/components/ui";
 import { playSuccess } from "@/lib/audio-juice";
 import { ShieldCheck, Wrench, Calendar, Phone, CheckCircle2 } from "lucide-react";
 
@@ -56,7 +56,7 @@ export default function Warranties() {
     }
   }
 
-  if (!items && !error) return <Loading message="Đang tải dữ liệu bảo hành…" />;
+  if (!items && !error) return <SkeletonList count={4} hasAvatar={false} lines={3} />;
 
   return (
     <div className="stack" style={{ gap: 20 }}>

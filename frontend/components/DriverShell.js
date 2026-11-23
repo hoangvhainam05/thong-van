@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { RequirePerm } from "./Guard";
+import ThemeToggle from "./ThemeToggle";
 
 import { Truck, History, LogOut } from "lucide-react";
 
@@ -30,6 +31,7 @@ function Frame({ children }) {
           </div>
           <div className="tiny" style={{ color: "#a9bfdc" }}>Tài xế giao hàng & lắp đặt</div>
         </div>
+        <ThemeToggle variant="cycle" />
         <button
           className="btn ghost sm"
           style={{ color: "#fff", padding: "6px 10px" }}

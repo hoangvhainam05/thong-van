@@ -1,9 +1,10 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsSelect, In, Repository } from 'typeorm';
 import { Order, OrderItem, OrderStatus, Product, ProductReview } from '../database/entities';
 import { CreateProductDto, UpdateProductDto } from './product.dto';
 import { CreateProductReviewDto } from './product-review.dto';
+import { ProductSpecifications, SpecValidationError, normalizeSpecifications, specDefinitionsFor, specificationRows } from './product-specs';
 
 const PUBLIC_PRODUCT_FIELDS: FindOptionsSelect<Product> = {
   id: true,
@@ -23,6 +24,8 @@ const PUBLIC_PRODUCT_FIELDS: FindOptionsSelect<Product> = {
   maintenanceIntervalMonths: true,
   stock: true,
   description: true,
+  specifications: true,
+  specificationsSource: true,
   rating: true,
   sold: true,
   active: true,
@@ -187,6 +190,8 @@ export class ProductsService {
       maintenanceIntervalMonths: input.maintenanceIntervalMonths ?? null,
       stock: input.stock ?? 0,
       description: input.description?.trim() || null,
+      specifications: this.validSpecs(input.category.trim(), input.specifications),
+      specificationsSource: input.specificationsSource?.trim() || null,
       images: input.images ?? null,
       imageUrl: input.images ? input.images[0]?.imageUrl || null : input.imageUrl?.trim() || null,
       imagePublicId: input.images ? input.images[0]?.imagePublicId || null : input.imagePublicId?.trim() || null,
@@ -211,7 +216,11 @@ export class ProductsService {
     if (input.sku !== undefined) product.sku = input.sku.trim();
     if (input.name !== undefined) product.name = input.name.trim();
     if (input.brand !== undefined) product.brand = input.brand?.trim() || null;
-    if (input.category !== undefined) product.category = input.category.trim();
+    if (input.category !== undefined && input.category.trim() !== product.category) {
+      product.category = input.category.trim();
+      // Đổi danh mục: chỉ giữ các thông số mà danh mục mới cũng có.
+      if (input.specifications === undefined) product.specifications = keepDefinedSpecs(product.category, product.specifications);
+    }
     if (input.price !== undefined) product.price = String(input.price);
     if (input.costPrice !== undefined) product.costPrice = input.costPrice == null ? null : String(input.costPrice);
     if (input.oldPrice !== undefined) product.oldPrice = input.oldPrice == null ? null : String(input.oldPrice);
@@ -226,6 +235,8 @@ export class ProductsService {
     if (input.maintenanceIntervalMonths !== undefined) product.maintenanceIntervalMonths = input.maintenanceIntervalMonths;
     if (input.stock !== undefined) product.stock = input.stock;
     if (input.description !== undefined) product.description = input.description?.trim() || null;
+    if (input.specifications !== undefined) product.specifications = this.validSpecs(product.category, input.specifications);
+    if (input.specificationsSource !== undefined) product.specificationsSource = input.specificationsSource?.trim() || null;
     if (input.images !== undefined) {
       product.images = input.images.map(image => ({ imageUrl: image.imageUrl, imagePublicId: image.imagePublicId || null }));
       product.imageUrl = product.images[0]?.imageUrl || null;
@@ -252,6 +263,15 @@ export class ProductsService {
     await this.orderItems.delete({ productId: id });
     await this.products.delete(id);
     return { success: true, id, name: product.name };
+  }
+
+  private validSpecs(category: string, raw: unknown) {
+    try {
+      return normalizeSpecifications(category, raw);
+    } catch (error) {
+      if (error instanceof SpecValidationError) throw new BadRequestException(error.message);
+      throw error;
+    }
   }
 
   private generateSku(id: number) {
@@ -281,6 +301,9 @@ export class ProductsService {
       maintenanceIntervalMonths: product.maintenanceIntervalMonths ?? null,
       stock: product.stock,
       description: product.description || '',
+      specifications: product.specifications || {},
+      specificationsSource: product.specificationsSource || null,
+      specificationRows: specificationRows(product.category, product.specifications),
       images: product.images ?? (product.imageUrl ? [{ imageUrl: product.imageUrl, imagePublicId: product.imagePublicId }] : []),
       imageUrl: product.imageUrl,
       imagePublicId: product.imagePublicId,
@@ -289,4 +312,11 @@ export class ProductsService {
       sold: product.sold ?? 0,
     };
   }
+}
+
+function keepDefinedSpecs(category: string, specs: ProductSpecifications | null): ProductSpecifications | null {
+  if (!specs) return null;
+  const allowed = new Set(specDefinitionsFor(category).map((definition) => definition.key));
+  const kept = Object.fromEntries(Object.entries(specs).filter(([key]) => allowed.has(key)));
+  return Object.keys(kept).length ? kept : null;
 }

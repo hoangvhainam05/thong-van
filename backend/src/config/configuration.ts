@@ -12,6 +12,12 @@ export default () => ({
     password: process.env.DB_PASSWORD || 'thongvan',
     name: process.env.DB_DATABASE || 'thongvan',
   },
+  assistant: {
+    // Trợ lý AI chỉ bật khi có khóa; nếu không, /api/assistant/chat chạy chế độ tra cứu database.
+    enabled: process.env.ASSISTANT_AI_ENABLED !== 'false' && Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+    model: process.env.ASSISTANT_MODEL || 'claude-opus-5-5',
+    effort: ['low', 'medium', 'high'].includes(process.env.ASSISTANT_EFFORT || '') ? process.env.ASSISTANT_EFFORT : 'low',
+  },
   warranty: { contact: process.env.WARRANTY_CONTACT || '' },
   shipping: {
     fee: Number.parseInt(process.env.SHIPPING_FEE || '150000', 10),

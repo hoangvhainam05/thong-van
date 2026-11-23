@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import RemoteTracking from "@/components/RemoteTracking";
-import { Field, Loading } from "@/components/ui";
+import { Field, TrackingSkeleton } from "@/components/ui";
 import { playRadarPing } from "@/lib/audio-juice";
 import { Search, PackageSearch, Phone, ShieldCheck, Sparkles, Compass } from "lucide-react";
 
@@ -107,8 +107,7 @@ function Tracker() {
       <form
         className="panel panel-pad track-search-form"
         style={{
-          background: "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)",
-          boxShadow: "0 8px 24px -4px rgba(15, 23, 42, 0.06)",
+          boxShadow: "var(--shadow-md)",
           borderRadius: "var(--r-lg)",
         }}
         onSubmit={lookup}
@@ -152,6 +151,8 @@ function Tracker() {
 
       {error && <div className="notice bad animate-pop-in">{error}</div>}
 
+      {loading && !tracking && <TrackingSkeleton />}
+
       {tracking && query && (
         <RemoteTracking
           key={tracking.code}
@@ -168,7 +169,7 @@ function Tracker() {
 
 export default function TrackPage() {
   return (
-    <Suspense fallback={<Loading message="Đang khởi tạo công cụ tra cứu…" />}>
+    <Suspense fallback={<TrackingSkeleton />}>
       <Tracker />
     </Suspense>
   );

@@ -4,17 +4,17 @@ import { api, loadToken } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
-import { Field, Modal, Notice, RoleChip } from "@/components/ui";
+import { AdminTableSkeleton, Field, Modal, Notice, RoleChip } from "@/components/ui";
 
 function Users() {
   const { user: me } = useStore();
-  const [users, setUsers] = useState([]), [roles, setRoles] = useState([]), [edit, setEdit] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [users, setUsers] = useState([]), [roles, setRoles] = useState([]), [edit, setEdit] = useState(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true);
   const token = loadToken();
   async function refresh() {
     try {
       const [list, roleList] = await Promise.all([api('/api/users', { token }), api('/api/roles/options', { token })]);
       setUsers(list); setRoles(roleList); setError('');
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); } finally { setLoading(false); }
   }
   useEffect(() => { refresh(); }, []);
   async function save() {
@@ -26,6 +26,7 @@ function Users() {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   async function change(id, method, body) { setError(''); try { await api(`/api/users/${id}`, { method, body, token }); await refresh(); } catch(e) { setError(e.message); } }
+  if (loading) return <AdminTableSkeleton title="Tài khoản" />;
   return <>
     <PageHead title="Tài khoản" sub="Tài khoản và vai trò được lưu trong cơ sở dữ liệu."><button className="btn" onClick={() => setEdit({ name:'', email:'', phone:'', role:'SALES', password:'' })}>Tạo tài khoản</button></PageHead>
     {error && <Notice tone="bad" autoDismiss={3000} onDismiss={() => setError("")}>{error}</Notice>}

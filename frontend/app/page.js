@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { CATEGORIES } from "@/lib/mock/catalog";
 import Art from "@/components/Art";
 import ProductCard from "@/components/ProductCard";
 import TiltCard from "@/components/TiltCard";
-import { Loading } from "@/components/ui";
+import { HomeSkeleton } from "@/components/ui";
 
 import {
   Truck,
   ArrowRight,
-  Sparkles,
   Flame,
   Award,
   ChevronRight,
@@ -19,14 +19,33 @@ import {
 
 export default function HomePage() {
   const { ready, state } = useStore();
+  const [featuredPage, setFeaturedPage] = useState(0);
+  const [isHoveredBanner, setIsHoveredBanner] = useState(false);
 
-  if (!ready) return <Loading />;
-  const active = state.products.filter((p) => p.active);
+  const active = (state?.products || []).filter((p) => p.active);
   const deals = active
     .filter((p) => p.oldPrice)
-    .sort((a, b) => b.oldPrice - b.price - (a.oldPrice - a.price))
-    .slice(0, 6);
+    .sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice);
+  const heroDeals = deals.slice(0, 12);
+  const dealPages = [];
+  for (let i = 0; i < heroDeals.length; i += 3) {
+    dealPages.push(heroDeals.slice(i, i + 3));
+  }
+  const featuredPageCount = dealPages.length;
+  const currentFeaturedPage = featuredPageCount ? featuredPage % featuredPageCount : 0;
   const best = [...active].sort((a, b) => b.sold - a.sold).slice(0, 12);
+
+  useEffect(() => {
+    if (featuredPageCount < 2 || isHoveredBanner) return;
+
+    const timer = window.setInterval(() => {
+      setFeaturedPage((page) => (page + 1) % featuredPageCount);
+    }, 5500);
+
+    return () => window.clearInterval(timer);
+  }, [featuredPageCount, isHoveredBanner]);
+
+  if (!ready) return <HomeSkeleton />;
 
   return (
     <div className="home-container">
@@ -77,12 +96,16 @@ export default function HomePage() {
           </div>
         </div>
 
-        {best[0] && (
-          <div className="home-featured">
+        {dealPages.length > 0 && (
+          <div
+            className="home-featured"
+            onMouseEnter={() => setIsHoveredBanner(true)}
+            onMouseLeave={() => setIsHoveredBanner(false)}
+          >
             <div className="home-featured-label">
               <span className="row" style={{ gap: 6, alignItems: "center" }}>
-                <Sparkles size={15} color="var(--signal)" />
-                <b>Sản phẩm bán chạy nhất</b>
+                <Flame size={15} color="var(--stop)" />
+                <b>Ưu đãi giảm sâu</b>
               </span>
               <Link
                 href="/products"
@@ -92,7 +115,47 @@ export default function HomePage() {
                 <ChevronRight size={14} />
               </Link>
             </div>
-            <ProductCard p={best[0]} />
+            <div className="home-featured-carousel" aria-live="polite">
+              <div className="home-featured-viewport">
+                <div
+                  className="home-featured-track"
+                  style={{
+                    transform: `translateX(-${currentFeaturedPage * 100}%)`,
+                  }}
+                >
+                  {dealPages.map((pageItems, pageIdx) => (
+                    <div
+                      key={pageIdx}
+                      className="home-featured-grid"
+                      aria-hidden={pageIdx !== currentFeaturedPage}
+                    >
+                      {pageItems.map((product, idx) => (
+                        <ProductCard
+                          key={product.id}
+                          p={product}
+                          isBanner={true}
+                          cardIndex={idx}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {featuredPageCount > 1 && (
+                <div className="home-featured-dots" aria-label="Chọn ưu đãi">
+                  {dealPages.map((_, page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`home-featured-dot${page === currentFeaturedPage ? " active" : ""}`}
+                      aria-label={`Xem nhóm ưu đãi ${page + 1}`}
+                      aria-current={page === currentFeaturedPage ? "true" : undefined}
+                      onClick={() => setFeaturedPage(page)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </section>
