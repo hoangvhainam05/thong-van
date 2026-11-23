@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { homeFor } from "@/lib/rbac";
 import { AuthSkeleton, Field, Loading } from "@/components/ui";
-
+import { playTap } from "@/lib/audio-juice";
 
 function isAllowedNext(next, role, perms = []) {
   if (!next || typeof next !== "string" || !next.startsWith("/") || next === "/" || next === "/login") return false;
@@ -58,7 +58,7 @@ function LoginForm() {
   return (
     <div className="auth-wrap">
       <aside className="auth-side">
-        <Link href="/" className="logo">
+        <Link href="/" className="logo" onClick={() => playTap(800, 0.03)}>
           <img className="logo-image" src="/brand-logo.png" alt="Thông Vân — Điện tử thông minh, cuộc sống tiện nghi" />
         </Link>
         <div className="stack" style={{ gap: 20 }}>
@@ -86,7 +86,7 @@ function LoginForm() {
               </Link>
             </p>
           </div>
-          <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); if (!busy) {  go(id, pw); } }}>
+          <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); if (!busy) { playTap(800, 0.03); go(id, pw); } }}>
             <Field label="Email hoặc số điện thoại">
               <input
                 className="input"
