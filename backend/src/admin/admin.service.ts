@@ -58,6 +58,34 @@ export class AdminService {
     totals.saved_km=totals.baseline_km! - totals.comparable_km!;
     return {from,to,totals,series};
   }
+  async businessReport(from:string,to:string) {
+    checkedRange(from,to);
+    const [daily, products, costs, expenses, inventory, customers] = await Promise.all([
+      this.db.query(`SELECT DATE_FORMAT(created_at,'%Y-%m-%d') day, COUNT(*) orders, SUM(status='DELIVERED') delivered, SUM(status='CANCELLED') cancelled, SUM(status IN ('PENDING','CONFIRMED','READY','SCHEDULED','OUT_FOR_DELIVERY')) processing, SUM(status='PENDING') pending, COALESCE(SUM(CASE WHEN status='DELIVERED' THEN total ELSE 0 END),0) revenue, COALESCE(SUM(CASE WHEN payment_status='PAID' AND status<>'CANCELLED' THEN total ELSE 0 END),0) paid, COALESCE(SUM(CASE WHEN payment_status<>'PAID' AND status NOT IN ('CANCELLED','FAILED') THEN total ELSE 0 END),0) unpaid FROM orders WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) GROUP BY day ORDER BY day`,[from,to]),
+      this.db.query(`SELECT p.id,p.name,SUM(i.quantity) quantity,SUM(i.quantity*i.unit_price) revenue FROM order_item i JOIN orders o ON o.id=i.order_id JOIN product p ON p.id=i.product_id WHERE o.created_at>=? AND o.created_at<DATE_ADD(?,INTERVAL 1 DAY) AND o.status='DELIVERED' GROUP BY p.id,p.name ORDER BY revenue DESC LIMIT 10`,[from,to]),
+      this.db.query(`SELECT COALESCE(SUM(i.quantity*i.unit_cost_snapshot),0) cost, SUM(CASE WHEN i.unit_cost_snapshot IS NULL THEN i.quantity ELSE 0 END) missing FROM order_item i JOIN orders o ON o.id=i.order_id WHERE o.created_at>=? AND o.created_at<DATE_ADD(?,INTERVAL 1 DAY) AND o.status='DELIVERED'`,[from,to]),
+      this.db.query(`SELECT id,DATE_FORMAT(expense_date,'%Y-%m-%d') date,category,description,amount FROM business_expense WHERE expense_date BETWEEN ? AND ? ORDER BY expense_date DESC,id DESC`,[from,to]),
+      this.db.query(`SELECT id,name,stock FROM product WHERE active=1 AND stock<5 ORDER BY stock,name LIMIT 20`),
+      this.db.query(`SELECT COUNT(DISTINCT o.customer_id) customers, COUNT(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM orders prior WHERE prior.customer_id=o.customer_id AND (prior.created_at<o.created_at OR (prior.created_at=o.created_at AND prior.id<o.id))) THEN o.customer_id END) new_customers FROM orders o WHERE o.created_at>=? AND o.created_at<DATE_ADD(?, INTERVAL 1 DAY) AND o.status<>'CANCELLED'`,[from,to]),
+    ]);
+    const delivery=await this.report(from,to);
+    const fields=['orders','delivered','cancelled','processing','pending','revenue','paid','unpaid'];
+    const totals:Record<string,number>={}; for(const field of fields) totals[field]=daily.reduce((n:number,row:any)=>n+Number(row[field]||0),0);
+    totals.cost=Number(costs[0]?.cost||0); totals.missing_cost=Number(costs[0]?.missing||0); totals.expenses=expenses.reduce((n:number,row:any)=>n+Number(row.amount),0);
+    totals.profit=totals.revenue-totals.cost-totals.expenses;
+    return {from,to,totals,daily,products,expenses,inventory,customers:customers[0],delivery:delivery.totals};
+  }
+  async addExpense(input:unknown) {
+    const b=input as Record<string,unknown>;
+    if (!b || typeof b.date!=='string' || typeof b.category!=='string' || typeof b.description!=='string' || !b.category.trim() || b.category.length>80 || !b.description.trim() || b.description.length>255 || !Number.isSafeInteger(b.amount) || Number(b.amount)<=0 || Number(b.amount)>99999999999999) throw new BadRequestException('Thông tin khoản chi không hợp lệ');
+    checkedRange(b.date,b.date);
+    const result=await this.db.query('INSERT INTO business_expense (expense_date,category,description,amount) VALUES (?,?,?,?)',[b.date,b.category.trim(),b.description.trim(),b.amount]);
+    return {id:result.insertId};
+  }
+  async deleteExpense(id:string) {
+    if (!/^[1-9]\d*$/.test(id)) throw new BadRequestException('Mã khoản chi không hợp lệ');
+    await this.db.query('DELETE FROM business_expense WHERE id=?',[id]); return {ok:true};
+  }
   async dashboard(date:string) {
     const report=await this.report(date,date);
     const [todo]=await this.db.query("SELECT SUM(status='PENDING') pending, SUM(status IN ('PENDING','CONFIRMED','READY') AND (lat IS NULL OR lng IS NULL)) missing_location, SUM(status='READY' AND delivery_date=?) ready_today FROM orders",[date]);

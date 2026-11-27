@@ -205,6 +205,7 @@ export class OrdersService {
           product,
           quantity,
           unitPrice: product.price,
+          unitCostSnapshot: product.costPrice,
           warrantyMonthsSnapshot: product.warrantyMonths,
           maintenanceIntervalMonthsSnapshot: product.maintenanceIntervalMonths,
         }),

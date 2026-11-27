@@ -306,6 +306,8 @@ function Products() {
   const [cat, setCat] = useState("");
   const { definitions: specDefinitions } = useSpecDefinitions();
   const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [stockFilter, setStockFilter] = useState("");
   const [edit, setEdit] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [token, setToken] = useState("");
@@ -321,7 +323,11 @@ function Products() {
   const [importProgress, setImportProgress] = useState(0);
   const [importTotal, setImportTotal] = useState(0);
   const [importError, setImportError] = useState("");
-  const list = state.products.filter((p) => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
+  const query = q.trim().toLocaleLowerCase("vi");
+  const list = state.products.filter((p) => (!cat || p.category === cat)
+    && (!query || [p.name, p.sku].some((value) => String(value || "").toLocaleLowerCase("vi").includes(query)))
+    && (!statusFilter || (statusFilter === "active" ? p.active : !p.active))
+    && (!stockFilter || (stockFilter === "out" ? Number(p.stock) === 0 : stockFilter === "low" ? Number(p.stock) > 0 && Number(p.stock) < 5 : Number(p.stock) >= 5)));
 
   useEffect(() => {
     const savedToken = loadToken();
@@ -516,6 +522,12 @@ function Products() {
         <button className="btn secondary" disabled={!connected} onClick={() => setManagingCategories(true)}>Quản lý danh mục</button>
         <button className="btn" disabled={!connected || !categories.length} onClick={() => { setImageFiles([]); setCropQueue([]); setFormError(""); setEdit({ ...EMPTY, category: categories[0]?.id || "" }); }}>Thêm sản phẩm</button>
       </PageHead>
+      <div className="row" style={{ flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+        <select className="input" style={{ width: 190 }} aria-label="Lọc trạng thái bán" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">Mọi trạng thái</option><option value="active">Đang bán</option><option value="hidden">Đã ẩn</option></select>
+        <select className="input" style={{ width: 190 }} aria-label="Lọc tồn kho" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)}><option value="">Mọi mức tồn kho</option><option value="out">Hết hàng</option><option value="low">Sắp hết (1–4)</option><option value="available">Còn hàng (từ 5)</option></select>
+        <button type="button" className="btn secondary" onClick={() => { setQ(""); setCat(""); setStatusFilter(""); setStockFilter(""); }}>Xóa bộ lọc</button>
+        <span className="small muted" aria-live="polite">Hiển thị {list.length} / {state.products.length} sản phẩm</span>
+      </div>
       {(connectionError || categoryError) && (
         <Notice
           tone="bad"
@@ -530,6 +542,7 @@ function Products() {
         <table className="table">
           <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th className="num">Giá nhập</th><th className="num">Giá bán</th><th className="num">Tồn kho</th><th className="num">Thể tích</th><th className="num">Lắp đặt</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody>
+            {list.length === 0 && <tr><td colSpan={9} style={{ textAlign: "center" }}>Không tìm thấy sản phẩm phù hợp.</td></tr>}
             {list.map((p) => (
               <tr key={p.id} style={{ opacity: p.active ? 1 : 0.55 }}>
                 <td>

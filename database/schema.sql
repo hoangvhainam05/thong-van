@@ -256,6 +256,7 @@ CREATE TABLE order_item (
   order_id    INT NOT NULL,
   product_id  INT NOT NULL,
   quantity    INT NOT NULL DEFAULT 1,
+  unit_cost_snapshot DECIMAL(12,0) NULL,
   unit_price  DECIMAL(12,0) NOT NULL,
   warranty_months_snapshot INT NULL,
   maintenance_interval_months_snapshot INT NULL,
@@ -520,3 +521,5 @@ CREATE TABLE support_chat_read_state (
   CONSTRAINT fk_support_chat_read_customer FOREIGN KEY (customer_id) REFERENCES customer(id) ON DELETE CASCADE,
   INDEX idx_support_chat_read_customer (customer_id, last_read_message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE business_expense (id INT AUTO_INCREMENT PRIMARY KEY, expense_date DATE NOT NULL, category VARCHAR(80) NOT NULL, description VARCHAR(255) NOT NULL, amount DECIMAL(14,0) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_business_expense_date (expense_date));

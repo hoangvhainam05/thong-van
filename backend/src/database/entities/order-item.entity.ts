@@ -27,6 +27,9 @@ export class OrderItem {
   @Column({ name: 'unit_price', type: 'decimal', precision: 12, scale: 0 })
   unitPrice!: string;
 
+  @Column({ name: 'unit_cost_snapshot', type: 'decimal', precision: 12, scale: 0, nullable: true })
+  unitCostSnapshot!: string | null;
+
   @Column({ name: 'warranty_months_snapshot', type: 'int', nullable: true })
   warrantyMonthsSnapshot!: number | null;
 
