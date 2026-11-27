@@ -16,6 +16,9 @@ export class Vehicle {
   @Column({ name: 'capacity_kg', type: 'decimal', precision: 8, scale: 2 })
   capacityKg!: string;
 
+  @Column({ name: 'delivery_type', type: 'enum', enum: ['STANDARD', 'EXPRESS'], default: 'STANDARD' })
+  deliveryType!: 'STANDARD' | 'EXPRESS';
+
   @Column({ default: true })
   active!: boolean;
 

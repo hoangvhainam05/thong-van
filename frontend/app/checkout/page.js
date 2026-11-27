@@ -102,7 +102,7 @@ function Checkout() {
     setTimeout(() => setSuggestions([]), 250);
   };
   const [date, setDate] = useState(ymd());
-  const [win, setWin] = useState("day");
+  const [win, setWin] = useState("pm");
   const [deliveryType, setDeliveryType] = useState("STANDARD");
   const [shippingQuote, setShippingQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -198,14 +198,16 @@ function Checkout() {
     : shippingQuote?.expressEligibility?.eligible
       ? `Nhận hàng dự kiến sau ${shippingQuote.estimatedDeliveryMinutes} phút, khoảng ${etaClock}. Nhận đơn đến trước 16:00.`
       : shippingQuote?.expressEligibility?.reasons?.join(" ") || "Chọn địa chỉ và ghim vị trí để xem ETA hỏa tốc. Nhận đơn đến trước 16:00.";
-  const etaMinuteOfDay = etaClock ? Number(etaClock.slice(0, 2)) * 60 + Number(etaClock.slice(3, 5)) : 0;
-  const isSelectedWindowTooEarly = (window) => deliveryType === "STANDARD" && date === shippingQuote?.deliveryWindowDate && etaClock && window.end && Number(window.end.slice(0, 2)) * 60 + Number(window.end.slice(3, 5)) < etaMinuteOfDay;
+  const vietnamHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const earliestStandardDate = vietnamHour >= 12 ? addDays(ymd(), 1) : ymd();
+  const isSelectedWindowTooEarly = (window) => deliveryType === "STANDARD" && date === ymd() && window.start && window.start < "13:00";
 
   useEffect(() => {
-    if (deliveryType !== "STANDARD" || date !== shippingQuote?.deliveryWindowDate || !etaClock) return;
+    if (deliveryType !== "STANDARD") return;
+    if (date < earliestStandardDate) { setDate(earliestStandardDate); return; }
     const selected = win === "custom" ? custom : WINDOWS.find((window) => window.id === win);
-    if (selected && isSelectedWindowTooEarly(selected)) setWin("day");
-  }, [deliveryType, date, shippingQuote?.deliveryWindowDate, etaClock, win, custom]);
+    if (selected && isSelectedWindowTooEarly(selected)) setWin("pm");
+  }, [deliveryType, date, earliestStandardDate, win, custom]);
 
   if (catalogStatus === 'loading' || shippingStatus === 'loading') return <CheckoutSkeleton />;
   if (catalogStatus !== 'ready' || shippingStatus !== 'ready') return <div className="notice bad">Không tải được sản phẩm hoặc phí giao hàng. Vui lòng tải lại trang.</div>;
@@ -242,6 +244,7 @@ function Checkout() {
         return setError("Địa chỉ này chưa có toạ độ ghim trên bản đồ. Vui lòng ghim vị trí để tài xế giao hàng chính xác.");
       }
     }
+    if (!paymentChoice) return setError("Vui lòng chọn phương thức thanh toán.");
     if (!shippingQuote?.quoteAvailable || quoteLoading) {
       return setError(shippingQuote?.reasons?.join(" ") || "Đang tính phí giao hàng. Vui lòng đợi báo giá chính xác.");
     }
@@ -249,6 +252,8 @@ function Checkout() {
       return setError(shippingQuote.expressEligibility?.reasons?.join(" ") || "Đơn chưa đủ điều kiện giao hỏa tốc.");
     }
     const w = deliveryType === "EXPRESS" ? { start: "08:00", end: "18:00" } : win === "custom" ? custom : WINDOWS.find((x) => x.id === win);
+    if (!w?.start || !w?.end || w.start < "08:00" || w.end > "18:00" || (Number(w.end.slice(0, 2)) * 60 + Number(w.end.slice(3, 5))) - (Number(w.start.slice(0, 2)) * 60 + Number(w.start.slice(3, 5))) < 60) return setError("Vui lòng chọn khung giờ từ 08:00 đến 18:00, dài ít nhất 1 tiếng.");
+    if (isSelectedWindowTooEarly(w)) return setError("Đơn giao trong ngày chỉ được chọn khung giờ từ 13:00.");
     if (isGift && (!recipientName.trim() || !/^0\d{9,10}$/.test(recipientPhone))) {
       return setError("Nhập tên người nhận và số điện thoại hợp lệ cho đơn đặt hộ.");
     }
@@ -514,12 +519,12 @@ function Checkout() {
             <div className="panel-body stack">
               {deliveryType === "STANDARD" ? <div className="row" role="radiogroup" aria-label="Ngày giao">
                 {days.map((d) => (
-                  <button key={d} type="button" role="radio" aria-checked={date === d} className={`btn sm ${date === d ? "" : "secondary"}`} onClick={() => setDate(d)}>{d <= addDays(ymd(), 1) ? dateLabel(d) : `${new Date(d + "T00:00").toLocaleDateString("vi-VN", { weekday: "short" })} ${d.slice(8)}/${d.slice(5, 7)}`}</button>
+                  <button key={d} type="button" role="radio" aria-checked={date === d} className={`btn sm ${date === d ? "" : "secondary"}`} disabled={d < earliestStandardDate || (!!shippingQuote?.deliveryWindowDate && d < shippingQuote.deliveryWindowDate)} onClick={() => setDate(d)}>{d <= addDays(ymd(), 1) ? dateLabel(d) : `${new Date(d + "T00:00").toLocaleDateString("vi-VN", { weekday: "short" })} ${d.slice(8)}/${d.slice(5, 7)}`}</button>
                 ))}
               </div> : <div className="notice">Hỏa tốc giao trong ngày, theo ETA hiển thị ở phương thức giao hàng.</div>}
               {deliveryType === "STANDARD" && <div className="choice" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
                 {WINDOWS.map((w) => (
-                  <label key={w.id}>
+                  <label key={w.id} aria-disabled={!!isSelectedWindowTooEarly(w)} style={isSelectedWindowTooEarly(w) ? { opacity: 0.5 } : undefined}>
                     <input type="radio" name="win" checked={win === w.id} disabled={isSelectedWindowTooEarly(w)} onChange={() => setWin(w.id)} />
                     <span><b>{w.label}</b><br /><span className="small muted">{w.start ? `${w.start} – ${w.end}` : "Tối thiểu 1 tiếng"}{w.hint ? `. ${w.hint}` : ""}</span></span>
                   </label>
@@ -527,7 +532,7 @@ function Checkout() {
               </div>}
               {deliveryType === "STANDARD" && win === "custom" && (
                 <div className="form-grid">
-                  <Field label="Từ"><input type="time" className="input" min="08:00" max="18:00" value={custom.start} onChange={(e) => setCustom({ ...custom, start: e.target.value })} /></Field>
+                  <Field label="Từ"><input type="time" className="input" min={date === ymd() ? "13:00" : "08:00"} max="18:00" value={custom.start} onChange={(e) => setCustom({ ...custom, start: e.target.value })} /></Field>
                   <Field label="Đến"><input type="time" className="input" min={etaClock && date === shippingQuote?.deliveryWindowDate ? etaClock : "09:00"} max="18:00" value={custom.end} onChange={(e) => setCustom({ ...custom, end: e.target.value })} /></Field>
                 </div>
               )}
@@ -573,8 +578,8 @@ function Checkout() {
             <div className="row between"><b>Phí giao hàng</b><span>{quoteLoading ? "Đang tính…" : shippingQuote?.quoteAvailable ? vnd(shippingQuote.shippingBreakdown.totalFee) : "Chưa báo giá"}</span></div>
           </div>
           <div className="row between"><b>Tổng cộng</b><span className="price" style={{ fontSize: 22 }}>{vnd(subtotal + (shippingQuote?.shippingBreakdown?.totalFee || 0))}</span></div>
-          {error && <div className="notice bad">{error}</div>}
-          <button className="btn lg block btn-glow" disabled={submitting || !paymentChoice || quoteLoading || !shippingQuote?.quoteAvailable || (deliveryType === "EXPRESS" && !shippingQuote?.expressEligibility?.eligible)} onClick={submit}>
+          {error && <div className="notice bad" role="alert">{error}</div>}
+          <button className="btn lg block btn-glow" disabled={submitting} onClick={submit}>
             {submitting ? "Đang tạo đơn…" : paymentChoice === "COD" ? "Đặt hàng ngay" : "Thanh toán ngay"}
           </button>
         </aside>

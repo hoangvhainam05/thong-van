@@ -81,6 +81,12 @@ export class OrdersService {
         }
       }
     }
+    if (deliveryType === DeliveryType.STANDARD) {
+      const placed = localParts(new Date());
+      if (body.delivery_date < placed.date || (body.delivery_date === placed.date && (placed.minutes >= 12 * 60 || toMinutes(body.time_window_start) < 13 * 60))) {
+        throw new BadRequestException('Đơn đặt trước 12:00 được giao sớm nhất từ 13:00 cùng ngày; đơn từ 12:00 được giao từ ngày sau.');
+      }
+    }
     // Vercel runs this service with a one-connection MySQL pool. Read settings
     // before opening the transaction so the transaction cannot hold the only
     // connection while waiting for a query issued through the global DataSource.

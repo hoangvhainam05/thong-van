@@ -12,7 +12,7 @@ function product(overrides: Record<string, unknown> = {}) {
 function setup(products = [product()], route: { distanceKm: number; travelMinutes: number | null } = { distanceKm: 8, travelMinutes: 45 }) {
   const productRepo = { find: jest.fn(async () => products) };
   const warehouseRepo = { find: jest.fn(async () => [{ id: 7, lat: '10.8', lng: '106.6' }]) };
-  const vehicleRepo = { find: jest.fn(async () => [{ capacityM3: '5', capacityKg: '1000', active: true }]) };
+  const vehicleRepo = { find: jest.fn(async () => [{ capacityM3: '5', capacityKg: '1000', active: true, deliveryType: 'EXPRESS' }]) };
   const settingsRepo = { findOne: jest.fn(async () => null) };
   const roadMatrix = { getDrivingRoute: jest.fn(async () => route) };
   const service = new ShippingQuoteService(productRepo as any, warehouseRepo as any, vehicleRepo as any, settingsRepo as any, roadMatrix as any);

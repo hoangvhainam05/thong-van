@@ -137,6 +137,7 @@ export class SystemService {
         plate: body.plate.trim(),
         capacityM3: String(body.capacity_m3),
         capacityKg: String(body.capacity_kg),
+        deliveryType: body.delivery_type ?? 'STANDARD',
         active: body.active ?? true,
       }));
 
@@ -171,6 +172,7 @@ export class SystemService {
       }
       if (body.capacity_m3 !== undefined) vehicle.capacityM3 = String(body.capacity_m3);
       if (body.capacity_kg !== undefined) vehicle.capacityKg = String(body.capacity_kg);
+      if (body.delivery_type !== undefined) vehicle.deliveryType = body.delivery_type;
       if (body.active !== undefined) vehicle.active = body.active;
       await vRepo.save(vehicle);
 
@@ -207,6 +209,7 @@ export class SystemService {
       plate: vehicle.plate,
       capacity_m3: Number(vehicle.capacityM3),
       capacity_kg: Number(vehicle.capacityKg),
+      delivery_type: vehicle.deliveryType,
       active: vehicle.active,
       driver_ids: (vehicle.drivers || []).map((d) => d.id),
       drivers: (vehicle.drivers || []).map((d) => ({ id: d.id, name: d.name, phone: d.phone, active: d.active })),

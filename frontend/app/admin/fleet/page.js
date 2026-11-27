@@ -49,6 +49,7 @@ function Fleet() {
             plate: edit.plate.trim(),
             capacity_m3: Number(edit.capacity_m3),
             capacity_kg: Number(edit.capacity_kg),
+            delivery_type: edit.delivery_type || "STANDARD",
             active: edit.active,
             driver_ids,
           };
@@ -100,7 +101,7 @@ function Fleet() {
           <td><b>{driver.name}</b></td><td>{driver.phone}</td><td>{driver.vehicle_plate ? <b>{driver.vehicle_plate}</b> : <span className="small muted">Chưa liên kết</span>}</td><td>{driver.active ? "Đang làm" : "Nghỉ"}</td>
           <td className="nowrap"><button className="btn ghost sm" disabled={busy} onClick={() => setEdit({ ...driver, kind: "driver" })}>Sửa</button><button className="btn ghost sm" disabled={busy} onClick={() => toggle("drivers", driver)}>{driver.active ? "Cho nghỉ" : "Đi làm lại"}</button></td>
         </tr>) : vehicles.map((vehicle) => <tr key={vehicle.id}>
-          <td><b>{vehicle.plate}</b></td><td>{vehicle.capacity_m3} m³</td><td>{vehicle.capacity_kg} kg</td>
+          <td><b>{vehicle.plate}</b><br /><span className="small muted">{vehicle.delivery_type === "EXPRESS" ? "Hỏa tốc" : "Giao thường"}</span></td><td>{vehicle.capacity_m3} m³</td><td>{vehicle.capacity_kg} kg</td>
           <td>
             {vehicle.drivers && vehicle.drivers.length > 0 ? (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -126,6 +127,7 @@ function Fleet() {
           <Field label="Số điện thoại" hint="Dùng số này để đăng nhập tài khoản nhân viên giao hàng" full><input className="input" type="tel" value={edit.phone} onChange={(event) => setEdit({ ...edit, phone: event.target.value })} /></Field>
           {!edit.id && <Field label="Mật khẩu ban đầu" hint="Ít nhất 8 ký tự" full><input className="input" type="password" minLength={8} maxLength={128} autoComplete="new-password" value={edit.password} onChange={(event) => setEdit({ ...edit, password: event.target.value })} /></Field>}
         </> : <>
+          <Field label="Loại giao hàng" full><select className="input" value={edit.delivery_type || "STANDARD"} onChange={(event) => setEdit({ ...edit, delivery_type: event.target.value })}><option value="STANDARD">Giao thường</option><option value="EXPRESS">Giao hỏa tốc</option></select></Field>
           <Field label="Biển số" full><input className="input" value={edit.plate} onChange={(event) => setEdit({ ...edit, plate: event.target.value })} /></Field>
           <Field label="Thể tích thùng (m³)"><input className="input" type="number" min="0.01" step="0.01" value={edit.capacity_m3} onChange={(event) => setEdit({ ...edit, capacity_m3: event.target.value })} /></Field>
           <Field label="Tải trọng (kg)"><input className="input" type="number" min="1" step="1" value={edit.capacity_kg} onChange={(event) => setEdit({ ...edit, capacity_kg: event.target.value })} /></Field>

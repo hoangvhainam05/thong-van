@@ -10,6 +10,7 @@ export interface StopSpec {
   volumeM3: number;
   weightKg: number;
   urgent?: boolean;
+  deliveryType?: 'STANDARD' | 'EXPRESS';
 }
 
 export interface VehicleSpec {
@@ -17,6 +18,7 @@ export interface VehicleSpec {
   capacityM3: number;
   capacityKg: number;
   driverId?: number | null;
+  deliveryType?: 'STANDARD' | 'EXPRESS';
 }
 
 export interface Depot {
@@ -135,7 +137,7 @@ class Problem {
 
 function solveHeuristic(problem: Problem): { routes: Record<number, number[]>; unassigned: number[] } {
   const routes: Record<number, number[]> = Object.fromEntries(problem.vehicles.map(v => [v.id, []]));
-  const valid = (v: VehicleSpec, r: number[]) => problem.load(r) <= v.capacityM3 + 1e-9 && problem.weight(r) <= v.capacityKg + 1e-9 && problem.simulate(r) !== null;
+  const valid = (v: VehicleSpec, r: number[]) => r.every(n => (problem.stops[n - 1].deliveryType ?? 'STANDARD') === (v.deliveryType ?? 'STANDARD')) && problem.load(r) <= v.capacityM3 + 1e-9 && problem.weight(r) <= v.capacityKg + 1e-9 && problem.simulate(r) !== null;
   const km = (r: number[]) => r.length ? problem.simulate(r)!.km : 0;
   const order = problem.stops.map((_, i) => i + 1).sort((a, b) => {
     const left = problem.stops[a - 1], right = problem.stops[b - 1];
@@ -276,6 +278,7 @@ export function evaluateFixedRoute(
   const problem = new Problem(depot, stops, [vehicle], options.dayStart, options.dayEnd,
     options.maxRouteMinutes ?? 480, options.roadFactor, options.speedKmh, options.matrix, options.shift ?? 'MORNING');
   const nodes = stops.map((_, index) => index + 1);
+  if (stops.some(stop => (stop.deliveryType ?? 'STANDARD') !== (vehicle.deliveryType ?? 'STANDARD'))) return null;
   if (problem.load(nodes) > vehicle.capacityM3 + 1e-9 || problem.weight(nodes) > vehicle.capacityKg + 1e-9) return null;
   const result = problem.simulate(nodes);
   if (!result) return null;

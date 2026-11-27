@@ -50,19 +50,10 @@ export function etaMinutes(distanceKm: number, routingMinutes: number | null, ru
 
 export function standardArrivalAt(acceptedAt: Date, durationMinutes: number, rules: ShippingRules): Date {
   const accepted = localParts(acceptedAt);
-  const [startHour, startMinute] = rules.dayStart.split(':').map(Number);
-  const [endHour, endMinute] = rules.dayEnd.split(':').map(Number);
-  const start = startHour * 60 + startMinute;
-  const end = endHour * 60 + endMinute;
-  if (accepted.minutes < start) {
-    return new Date(localDateTimeUtc(accepted.date, rules.dayStart).getTime() + durationMinutes * 60_000);
-  }
-  if (accepted.minutes >= end) {
-    return new Date(localDateTimeUtc(nextLocalDay(accepted.date), rules.dayStart).getTime() + durationMinutes * 60_000);
-  }
-  const arrival = new Date(acceptedAt.getTime() + durationMinutes * 60_000);
-  const local = localParts(arrival);
-  if (local.minutes >= end) return new Date(localDateTimeUtc(nextLocalDay(local.date), rules.dayStart).getTime() + durationMinutes * 60_000);
+  const date = accepted.minutes < 12 * 60 ? accepted.date : nextLocalDay(accepted.date);
+  const start = accepted.minutes < 12 * 60 ? '13:00' : rules.dayStart;
+  const arrival = new Date(localDateTimeUtc(date, start).getTime() + durationMinutes * 60_000);
+  if (localParts(arrival).date !== date || localParts(arrival).minutes >= Number(rules.dayEnd.slice(0, 2)) * 60 + Number(rules.dayEnd.slice(3, 5))) return new Date(localDateTimeUtc(nextLocalDay(date), rules.dayStart).getTime() + durationMinutes * 60_000);
   return arrival;
 }
 

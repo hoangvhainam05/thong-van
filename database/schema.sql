@@ -177,6 +177,7 @@ CREATE TABLE vehicle (
   plate        VARCHAR(20)  NOT NULL UNIQUE,
   capacity_m3  DECIMAL(6,2) NOT NULL,
   capacity_kg  DECIMAL(8,2) NOT NULL,
+  delivery_type ENUM('STANDARD','EXPRESS') NOT NULL DEFAULT 'STANDARD',
   active       TINYINT(1)   NOT NULL DEFAULT 1
 );
 

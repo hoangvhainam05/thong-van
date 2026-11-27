@@ -159,6 +159,7 @@ export class RoutesService {
         assignedDriverIds.add(assigned.id);
         return {
           id: vehicle.id,
+          deliveryType: vehicle.deliveryType,
           capacityM3: Number(vehicle.capacityM3),
           capacityKg: Number(vehicle.capacityKg),
           driverId: assigned.id,
@@ -169,6 +170,7 @@ export class RoutesService {
         assignedDriverIds.add(fallback.id);
         return {
           id: vehicle.id,
+          deliveryType: vehicle.deliveryType,
           capacityM3: Number(vehicle.capacityM3),
           capacityKg: Number(vehicle.capacityKg),
           driverId: fallback.id,
@@ -176,6 +178,7 @@ export class RoutesService {
       }
       return {
         id: vehicle.id,
+        deliveryType: vehicle.deliveryType,
         capacityM3: Number(vehicle.capacityM3),
         capacityKg: Number(vehicle.capacityKg),
         driverId: null,
@@ -198,6 +201,7 @@ export class RoutesService {
         (sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0,
       ) : Number(order.weightKg),
       urgent: order.isUrgent,
+      deliveryType: order.deliveryType,
     }));
     const depot: Depot = { lat: Number(warehouse.lat), lng: Number(warehouse.lng) };
     if (JSON.stringify(stops) !== JSON.stringify(initialSpecs)) {
@@ -400,7 +404,7 @@ export class RoutesService {
         routeMatrix = buildMatrices(currentPoints, options.roadFactor, options.speedKmh);
       }
       const plan = evaluateFixedRoute(depot, specs, {
-        id: vehicle.id, capacityM3: Number(vehicle.capacityM3), capacityKg: Number(vehicle.capacityKg), driverId,
+        id: vehicle.id, deliveryType: vehicle.deliveryType, capacityM3: Number(vehicle.capacityM3), capacityKg: Number(vehicle.capacityKg), driverId,
       }, { ...options, shift: route.shift, matrix: routeMatrix });
       if (!plan) throw new ConflictException('Thứ tự/xe đã chọn vi phạm khung giờ, tải trọng hoặc ca 8 giờ');
       await manager.query('UPDATE delivery_stop SET sequence = -sequence WHERE route_id = ?', [id]);
@@ -580,6 +584,7 @@ export class RoutesService {
       volumeM3: order.volumeM3 == null ? (order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0) : Number(order.volumeM3),
       weightKg: order.weightKg == null ? (order.items || []).reduce((sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0) : Number(order.weightKg),
       urgent: order.isUrgent,
+      deliveryType: order.deliveryType,
     };
   }
 

@@ -80,8 +80,11 @@ describe('shipping price and standard ETA', () => {
     const arrival = standardArrivalAt(new Date('2026-11-07T10:00:00Z'), 60, rules); // 17:00 local + 60 min
     expect(arrival.toISOString()).toBe('2026-11-08T02:00:00.000Z'); // 08:00 next day + 60 min
   });
-  test('starts ordinary processing at 08:00 when the order arrives before the shift', () => {
+  test('moves orders from noon to the next day', () => {
+    expect(standardArrivalAt(new Date('2026-11-07T05:00:00Z'), 60, rules).toISOString()).toBe('2026-11-08T02:00:00.000Z');
+  });
+  test('starts ordinary delivery in the afternoon for a morning order', () => {
     const arrival = standardArrivalAt(new Date('2026-11-07T00:00:00Z'), 60, rules); // accepted 07:00 local
-    expect(arrival.toISOString()).toBe('2026-11-07T02:00:00.000Z'); // 09:00 local
+    expect(arrival.toISOString()).toBe('2026-11-07T07:00:00.000Z'); // 14:00 local
   });
 });

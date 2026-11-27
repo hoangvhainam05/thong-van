@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, Matches } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsIn, IsString, Max, MaxLength, Min, MinLength, Matches } from 'class-validator';
 
 export class CreateDriverDto {
   @IsString() @MinLength(2) @MaxLength(120)
@@ -26,6 +26,9 @@ export class CreateVehicleDto {
 
   @IsNumber() @Min(1) @Max(999999)
   capacity_kg!: number;
+
+  @IsOptional() @IsIn(['STANDARD', 'EXPRESS'])
+  delivery_type?: 'STANDARD' | 'EXPRESS';
 
   @IsOptional() @IsBoolean()
   active?: boolean;
