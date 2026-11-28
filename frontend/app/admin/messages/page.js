@@ -24,6 +24,7 @@ export default function StaffMessagesPage() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const sendingRef = useRef(false);
   const socketRef = useRef(null);
   const listRef = useRef(null);
   const deletedMessageIdsRef = useRef(new Set());
@@ -75,8 +76,8 @@ export default function StaffMessagesPage() {
   useEffect(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }, [messages]);
 
   async function sendMessage(event) {
-    event.preventDefault(); const body = draft.trim(); if ((!body && !imageFile) || !selected || busy) return;
-    setBusy(true); setError("");
+    event.preventDefault(); const body = draft.trim(); if ((!body && !imageFile) || !selected || busy || sendingRef.current) return;
+    sendingRef.current = true; setBusy(true); setError("");
     try {
       let saved;
       if (imageFile) {
@@ -89,7 +90,7 @@ export default function StaffMessagesPage() {
       setMessages((current) => current.some((item) => item.id === saved.id) ? current : [...current, saved]); setDraft(""); setImageFile(null); setImagePreview(""); await loadThreads();
     }
     catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+    finally { sendingRef.current = false; setBusy(false); }
   }
 
   function selectImage(event) {

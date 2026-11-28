@@ -135,10 +135,10 @@ class Problem {
   }
 }
 
-function solveHeuristic(problem: Problem): { routes: Record<number, number[]>; unassigned: number[] } {
+function solveHeuristic(problem: Problem, weightKm: number, weightTime: number): { routes: Record<number, number[]>; unassigned: number[] } {
   const routes: Record<number, number[]> = Object.fromEntries(problem.vehicles.map(v => [v.id, []]));
   const valid = (v: VehicleSpec, r: number[]) => r.every(n => (problem.stops[n - 1].deliveryType ?? 'STANDARD') === (v.deliveryType ?? 'STANDARD')) && problem.load(r) <= v.capacityM3 + 1e-9 && problem.weight(r) <= v.capacityKg + 1e-9 && problem.simulate(r) !== null;
-  const km = (r: number[]) => r.length ? problem.simulate(r)!.km : 0;
+  const cost = (r: number[]) => r.length ? problem.cost(r, weightKm, weightTime)! : 0;
   const order = problem.stops.map((_, i) => i + 1).sort((a, b) => {
     const left = problem.stops[a - 1], right = problem.stops[b - 1];
     const isFlexible = (stop: StopSpec) => stop.twStart < 12 * 60 && stop.twEnd > 12 * 60;
@@ -150,16 +150,16 @@ function solveHeuristic(problem: Problem): { routes: Record<number, number[]>; u
   });
   const pending: number[] = [];
   for (const node of order) {
-    let best: {id: number; route: number[]; delta: number; count: number} | undefined;
+    let best: {id: number; route: number[]; delta: number; opensRoute: boolean} | undefined;
     for (const v of problem.vehicles) {
       const route = routes[v.id];
       for (let i = 0; i <= route.length; i++) {
         const candidate = [...route.slice(0,i), node, ...route.slice(i)];
         if (!valid(v,candidate)) continue;
-        const delta = km(candidate) - km(route);
-        // Keep nearby deliveries together on the same truck. Prefer a new truck
-        // only when the current route cannot take the stop or adds more distance.
-        if (!best || delta < best.delta - 1e-9 || (Math.abs(delta - best.delta) <= 1e-9 && route.length < best.count)) best = {id:v.id, route:candidate, delta, count:route.length};
+        const delta = cost(candidate) - cost(route);
+        const opensRoute = route.length === 0;
+        // Use an existing feasible route before opening another vehicle.
+        if (!best || (best.opensRoute && !opensRoute) || (best.opensRoute === opensRoute && delta < best.delta - 1e-9)) best = {id:v.id, route:candidate, delta, opensRoute};
       }
     }
     if (best) routes[best.id] = best.route; else pending.push(node);
@@ -174,10 +174,12 @@ function solveHeuristic(problem: Problem): { routes: Record<number, number[]>; u
         for (let j=0; j<=b.length; j++) {
           if (v.id === w.id) {
             const next = a.filter((_, k) => k !== i); next.splice(j > i ? j-1 : j, 0, a[i]);
-            if (valid(v,next) && km(next) < km(a)-1e-9) { routes[v.id]=next; improved=true; break outer; }
+            if (valid(v,next) && cost(next) < cost(a)-1e-9) { routes[v.id]=next; improved=true; break outer; }
           } else {
             const x=a.filter((_,k)=>k!==i), y=[...b.slice(0,j),a[i],...b.slice(j)];
-            if (valid(v,x) && valid(w,y) && (a.length > b.length + 1 || (a.length === b.length + 1 && km(x)+km(y)<km(a)+km(b)-1e-9))) { routes[v.id]=x; routes[w.id]=y; improved=true; break outer; }
+            const routesBefore = Number(a.length > 0) + Number(b.length > 0);
+            const routesAfter = Number(x.length > 0) + Number(y.length > 0);
+            if (valid(v,x) && valid(w,y) && (routesAfter < routesBefore || (routesAfter === routesBefore && cost(x)+cost(y)<cost(a)+cost(b)-1e-9))) { routes[v.id]=x; routes[w.id]=y; improved=true; break outer; }
           }
         }
         for (let j=0; j<b.length; j++) {
@@ -185,10 +187,10 @@ function solveHeuristic(problem: Problem): { routes: Record<number, number[]>; u
           if (v.id===w.id) {
             const swapped=[...a]; [swapped[i],swapped[j]]=[swapped[j],swapped[i]];
             const reversed=[...a.slice(0,i),...a.slice(i,j+1).reverse(),...a.slice(j+1)];
-            for (const next of [swapped,reversed]) if (valid(v,next) && km(next)<km(a)-1e-9) { routes[v.id]=next; improved=true; break outer; }
+            for (const next of [swapped,reversed]) if (valid(v,next) && cost(next)<cost(a)-1e-9) { routes[v.id]=next; improved=true; break outer; }
           } else {
             const x=[...a], y=[...b]; [x[i],y[j]]=[y[j],x[i]];
-            if (valid(v,x) && valid(w,y) && km(x)+km(y)<km(a)+km(b)-1e-9) { routes[v.id]=x; routes[w.id]=y; improved=true; break outer; }
+            if (valid(v,x) && valid(w,y) && cost(x)+cost(y)<cost(a)+cost(b)-1e-9) { routes[v.id]=x; routes[w.id]=y; improved=true; break outer; }
           }
         }
       }
@@ -252,7 +254,7 @@ export function optimize(
   const speedKmh = options.speedKmh ?? 30;
   const shift = options.shift ?? 'MORNING';
   const problem = new Problem(depot, stops, vehicles, dayStart, dayEnd, options.maxRouteMinutes ?? 480, roadFactor, speedKmh, options.matrix, shift);
-  const solved = solveHeuristic(problem);
+  const solved = solveHeuristic(problem, weightKm, weightTime);
   const routes = problem.plans(solved.routes);
   const totalKm = Number(routes.reduce((sum, route) => sum + route.totalKm, 0).toFixed(2));
   const unassignedSet = new Set(solved.unassigned);

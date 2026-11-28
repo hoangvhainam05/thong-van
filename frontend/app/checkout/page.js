@@ -17,7 +17,6 @@ const WINDOWS = [
   { id: "am", label: "Buổi sáng", start: "08:00", end: "12:00" },
   { id: "pm", label: "Buổi chiều", start: "13:00", end: "18:00" },
   { id: "day", label: "Cả ngày", start: "08:00", end: "18:00", hint: "Linh hoạt nhất, dễ xếp tuyến" },
-  { id: "custom", label: "Tự chọn giờ" },
 ];
 
 function formatDuration(minutes) {
@@ -106,7 +105,6 @@ function Checkout() {
   const [deliveryType, setDeliveryType] = useState("STANDARD");
   const [shippingQuote, setShippingQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
-  const [custom, setCustom] = useState({ start: "09:00", end: "11:00" });
   const [pay, setPay] = useState("COD");
   const [note, setNote] = useState("");
   const [addressNote, setAddressNote] = useState("");
@@ -205,9 +203,9 @@ function Checkout() {
   useEffect(() => {
     if (deliveryType !== "STANDARD") return;
     if (date < earliestStandardDate) { setDate(earliestStandardDate); return; }
-    const selected = win === "custom" ? custom : WINDOWS.find((window) => window.id === win);
+    const selected = WINDOWS.find((window) => window.id === win);
     if (selected && isSelectedWindowTooEarly(selected)) setWin("pm");
-  }, [deliveryType, date, earliestStandardDate, win, custom]);
+  }, [deliveryType, date, earliestStandardDate, win]);
 
   if (catalogStatus === 'loading' || shippingStatus === 'loading') return <CheckoutSkeleton />;
   if (catalogStatus !== 'ready' || shippingStatus !== 'ready') return <div className="notice bad">Không tải được sản phẩm hoặc phí giao hàng. Vui lòng tải lại trang.</div>;
@@ -251,7 +249,7 @@ function Checkout() {
     if (deliveryType === "EXPRESS" && !shippingQuote.expressEligibility?.eligible) {
       return setError(shippingQuote.expressEligibility?.reasons?.join(" ") || "Đơn chưa đủ điều kiện giao hỏa tốc.");
     }
-    const w = deliveryType === "EXPRESS" ? { start: "08:00", end: "18:00" } : win === "custom" ? custom : WINDOWS.find((x) => x.id === win);
+    const w = deliveryType === "EXPRESS" ? { start: "08:00", end: "18:00" } : WINDOWS.find((x) => x.id === win);
     if (!w?.start || !w?.end || w.start < "08:00" || w.end > "18:00" || (Number(w.end.slice(0, 2)) * 60 + Number(w.end.slice(3, 5))) - (Number(w.start.slice(0, 2)) * 60 + Number(w.start.slice(3, 5))) < 60) return setError("Vui lòng chọn khung giờ từ 08:00 đến 18:00, dài ít nhất 1 tiếng.");
     if (isSelectedWindowTooEarly(w)) return setError("Đơn giao trong ngày chỉ được chọn khung giờ từ 13:00.");
     if (isGift && (!recipientName.trim() || !/^0\d{9,10}$/.test(recipientPhone))) {
@@ -526,16 +524,10 @@ function Checkout() {
                 {WINDOWS.map((w) => (
                   <label key={w.id} aria-disabled={!!isSelectedWindowTooEarly(w)} style={isSelectedWindowTooEarly(w) ? { opacity: 0.5 } : undefined}>
                     <input type="radio" name="win" checked={win === w.id} disabled={isSelectedWindowTooEarly(w)} onChange={() => setWin(w.id)} />
-                    <span><b>{w.label}</b><br /><span className="small muted">{w.start ? `${w.start} – ${w.end}` : "Tối thiểu 1 tiếng"}{w.hint ? `. ${w.hint}` : ""}</span></span>
+                    <span><b>{w.label}</b><br /><span className="small muted">{`${w.start} – ${w.end}`}{w.hint ? `. ${w.hint}` : ""}</span></span>
                   </label>
                 ))}
               </div>}
-              {deliveryType === "STANDARD" && win === "custom" && (
-                <div className="form-grid">
-                  <Field label="Từ"><input type="time" className="input" min={date === ymd() ? "13:00" : "08:00"} max="18:00" value={custom.start} onChange={(e) => setCustom({ ...custom, start: e.target.value })} /></Field>
-                  <Field label="Đến"><input type="time" className="input" min={etaClock && date === shippingQuote?.deliveryWindowDate ? etaClock : "09:00"} max="18:00" value={custom.end} onChange={(e) => setCustom({ ...custom, end: e.target.value })} /></Field>
-                </div>
-              )}
               <Field label="Ghi chú cho tài xế"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ví dụ: gọi trước 30 phút, nhà trong ngõ nhỏ" /></Field>
             </div>
           </section>

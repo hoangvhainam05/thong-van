@@ -38,6 +38,7 @@ export default function DriverToday() {
   const [routes, setRoutes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [completingStop, setCompletingStop] = useState(null);
   const [error, setError] = useState("");
   const [fail, setFail] = useState(null);
   const [photos, setPhotos] = useState([]);
@@ -416,7 +417,7 @@ export default function DriverToday() {
                         <button
                           className="btn danger row btn-tactile"
                           style={{ gap: 6, justifyContent: "center", minHeight: 48 }}
-                          disabled={busy || !can("delivery.update") || payosPending}
+                          disabled={busy || completingStop !== null || !can("delivery.update") || payosPending}
                           onClick={() => {
 
                             setFail({ stop: next, reason: FAIL[0] });
@@ -428,7 +429,8 @@ export default function DriverToday() {
                         <button
                           className="btn go btn-glow row btn-tactile"
                           style={{ gap: 6, justifyContent: "center", minHeight: 48 }}
-                          disabled={busy || !can("delivery.update")}
+                          disabled={busy || completingStop !== null || !can("delivery.update")}
+                          aria-busy={completingStop === next.stop_id}
                           onClick={async () => {
                             const missing = [];
                             if (!next.has_proof && !photos.length) missing.push("Vui lòng chọn ít nhất một ảnh nghiệm thu.");
@@ -437,25 +439,27 @@ export default function DriverToday() {
                             else if (cod > 0 && !cash) missing.push(`Vui lòng xác nhận đã thu đủ ${vnd(cod)} tiền mặt của khách.`);
                             setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: missing }));
                             if (missing.length) return;
-                            if (!(await upload(next))) return;
-                            if (
-                              await run(`/api/driver/stops/${next.stop_id}/complete`, {
-                                success: true,
-                                cod_collected: cod,
-                              })
-                            ) {
-                              setCash(false);
-                              setPhotos([]);
-                              setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: [] }));
-                              playSuccess();
-                              try {
-                                confetti({ particleCount: 90, spread: 65, origin: { y: 0.7 } });
-                              } catch {}
+                            setCompletingStop(next.stop_id);
+                            try {
+                              if (!(await upload(next))) return;
+                              if (await run(`/api/driver/stops/${next.stop_id}/complete`, {
+                                success: true, cod_collected: cod,
+                              })) {
+                                setCash(false);
+                                setPhotos([]);
+                                setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: [] }));
+                                playSuccess();
+                                try {
+                                  confetti({ particleCount: 90, spread: 65, origin: { y: 0.7 } });
+                                } catch {}
+                              }
+                            } finally {
+                              setCompletingStop(null);
                             }
                           }}
                         >
-                          <CheckCircle2 size={18} />
-                          <span style={{ fontWeight: 700 }}>Giao thành công</span>
+                          {completingStop === next.stop_id ? <span className="spinner" aria-hidden="true" style={{ width: 18, height: 18, borderWidth: 2, borderColor: "rgba(255,255,255,.4)", borderTopColor: "#fff" }} /> : <CheckCircle2 size={18} />}
+                          <span style={{ fontWeight: 700 }}>{completingStop === next.stop_id ? "Đang xác nhận…" : "Giao thành công"}</span>
                         </button>
                       </div>
                     </div>

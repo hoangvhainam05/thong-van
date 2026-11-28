@@ -16,7 +16,9 @@ export class SystemService {
 
   async drivers() {
     const drivers = await this.driverRepo.find({ relations: ['vehicles'], order: { id: 'ASC' } });
-    return drivers.map((driver) => this.driverOut(driver));
+    const users = await this.dataSource.getRepository(User).find({ relations: { driver: true } });
+    const emails = new Map(users.filter((user) => user.driver).map((user) => [user.driver!.id, user.email]));
+    return drivers.map((driver) => this.driverOut(driver, emails.get(driver.id)));
   }
 
   async vehicles() {
@@ -76,7 +78,7 @@ export class SystemService {
         await manager.getRepository(User).save(manager.getRepository(User).create({
           name,
           phone,
-          email: null,
+          email: body.email?.trim().toLowerCase() || null,
           passwordHash,
           role: { id: role.id } as Role,
           customer: null,
@@ -84,11 +86,11 @@ export class SystemService {
           active: body.active ?? true,
           notificationsEnabledAt: null,
         }));
-        return this.driverOut(driver);
+        return this.driverOut(driver, body.email?.trim().toLowerCase() || null);
       });
     } catch (error) {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
-        throw new ConflictException('Số điện thoại đã được dùng cho một tài khoản khác');
+        throw new ConflictException('Email hoặc số điện thoại đã được dùng cho một tài khoản khác');
       }
       throw error;
     }
@@ -109,14 +111,15 @@ export class SystemService {
         if (user) {
           user.name = saved.name;
           user.phone = saved.phone;
+          if (body.email !== undefined) user.email = body.email?.trim().toLowerCase() || null;
           if (body.active !== undefined) user.active = body.active;
           await userRepo.save(user);
         }
-        return this.driverOut(saved);
+        return this.driverOut(saved, user?.email);
       });
     } catch (error) {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
-        throw new ConflictException('Số điện thoại đã được dùng cho một tài khoản khác');
+        throw new ConflictException('Email hoặc số điện thoại đã được dùng cho một tài khoản khác');
       }
       throw error;
     }
@@ -191,12 +194,13 @@ export class SystemService {
     });
   }
 
-  private driverOut(driver: Driver) {
+  private driverOut(driver: Driver, email?: string | null) {
     const vehicle = driver.vehicles && driver.vehicles.length > 0 ? driver.vehicles[0] : null;
     return {
       id: driver.id,
       name: driver.name,
       phone: driver.phone,
+      email: email || null,
       active: driver.active,
       vehicle_id: vehicle?.id ?? null,
       vehicle_plate: vehicle?.plate ?? null,

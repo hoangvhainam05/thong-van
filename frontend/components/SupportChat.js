@@ -65,6 +65,7 @@ export default function SupportChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
+  const sendingRef = useRef(false);
   const socketRef = useRef(null);
   const listRef = useRef(null);
   const deletedMessageIdsRef = useRef(new Set());
@@ -138,8 +139,8 @@ export default function SupportChat() {
   async function sendMessage(event) {
     event.preventDefault();
     const body = draft.trim();
-    if ((!body && !imageFile) || busy || processingImage) return;
-    setBusy(true); setError("");
+    if ((!body && !imageFile) || busy || processingImage || sendingRef.current) return;
+    sendingRef.current = true; setBusy(true); setError("");
     try {
       let saved;
       if (imageFile) {
@@ -155,7 +156,7 @@ export default function SupportChat() {
       setImageOriginalSize(0);
       setImagePreview("");
     } catch (e) { setError(e.message || "Chưa gửi được tin nhắn."); }
-    finally { setBusy(false); }
+    finally { sendingRef.current = false; setBusy(false); }
   }
 
   async function selectImage(event) {

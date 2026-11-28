@@ -29,6 +29,16 @@ describe('Sprint 3 route constraints', () => {
 });
 
 describe('supplied road matrix', () => {
+  it('chooses the faster feasible route when travel time outweighs distance', () => {
+    const matrix = {
+      km: [[0, 1, 3], [1, 0, 1], [3, 3, 0]],
+      minutes: [[0, 40, 2], [40, 0, 40], [2, 2, 0]],
+    };
+    const result = optimize(depot, [stop(1, { serviceMin: 30 }), stop(2, { serviceMin: 20 })], [vehicle], { ...options, matrix, weightKm: 1, weightTime: 1 });
+    expect(result.routes[0].stops.map(s => s.orderId)).toEqual([2, 1]);
+    expect(result.routes[0].totalMinutes).toBe(54);
+  });
+
   it('uses directional values for route, ETA and baseline even with an unassigned stop', () => {
     const stops = [stop(1), stop(2, { weightKg: 120 }), stop(3)];
     const matrix = {
@@ -71,17 +81,22 @@ it('inserts a later considered stop before an existing stop when that saves dist
 });
 
 
-describe('balanced one-way delivery routes', () => {
+describe('vehicle-efficient one-way delivery routes', () => {
   const vehicles = [vehicle, { ...vehicle, id: 2 }];
-  it.each([[4, [2, 2]], [5, [2, 3]]])('balances %i orders across two vehicles', (count, expected) => {
+  it.each([2, 4, 5])('keeps %i feasible orders on one vehicle', (count) => {
     const result = optimize(depot, Array.from({ length: count }, (_, i) => stop(i + 1)), vehicles, options);
     expect(result.unassigned).toEqual([]);
-    expect(result.routes.map(route => route.stops.length).sort()).toEqual(expected);
+    expect(result.routes.map(route => route.stops.length)).toEqual([count]);
   });
   it('respects different vehicle capacities', () => {
     const result = optimize(depot, [stop(1, { weightKg: 60 }), stop(2, { weightKg: 60 }), stop(3, { weightKg: 60 })], [vehicle, { ...vehicle, id: 2, capacityKg: 200 }], options);
     expect(result.unassigned).toEqual([]);
-    expect(result.routes.map(route => route.stops.length).sort()).toEqual([1, 2]);
+    expect(result.routes.map(route => route.stops.length)).toEqual([3]);
+  });
+  it('uses another vehicle when capacity requires it', () => {
+    const result = optimize(depot, [stop(1, { weightKg: 60 }), stop(2, { weightKg: 60 })], vehicles, options);
+    expect(result.unassigned).toEqual([]);
+    expect(result.routes).toHaveLength(2);
   });
   it('does not count a return leg in distance or shift duration', () => {
     const matrix = { km: [[0, 3], [100, 0]], minutes: [[0, 5], [500, 0]] };

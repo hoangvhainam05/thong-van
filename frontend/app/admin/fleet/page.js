@@ -14,6 +14,7 @@ function Fleet() {
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { setToken(loadToken()); }, []);
@@ -36,6 +37,16 @@ function Fleet() {
   useEffect(() => { if (token) refresh(token); }, [token]);
 
   async function save() {
+    if (edit.kind === "driver") {
+      const errors = {};
+      const phone = edit.phone.trim();
+      const email = (edit.email || "").trim();
+      if (!phone) errors.phone = "Vui lòng nhập số điện thoại.";
+      else if (!/^0(?:3[2-9]|5[25689]|7[056789]|8[1-9]|9[0-9])\d{7}$/.test(phone)) errors.phone = "Số điện thoại phải gồm 10 chữ số và có đầu số di động Việt Nam hợp lệ (ví dụ 090, 032, 086).";
+      if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) errors.email = "Email không hợp lệ. Ví dụ: ten@example.com.";
+      setFieldErrors(errors);
+      if (Object.keys(errors).length) return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -44,7 +55,7 @@ function Fleet() {
         ? [edit.driverId1, edit.driverId2].filter(Boolean).map(Number)
         : undefined;
       const body = kind === "driver"
-        ? { name: edit.name.trim(), phone: edit.phone.trim(), ...(edit.id ? {} : { password: edit.password }), active: edit.active }
+        ? { name: edit.name.trim(), phone: edit.phone.trim(), email: edit.email?.trim() || null, ...(edit.id ? {} : { password: edit.password }), active: edit.active }
         : {
             plate: edit.plate.trim(),
             capacity_m3: Number(edit.capacity_m3),
@@ -81,7 +92,7 @@ function Fleet() {
 
   return <>
     <PageHead title="Tài xế và xe" sub="Năng lực vận chuyển được dùng trực tiếp trong tối ưu tuyến.">
-      <button className="btn" disabled={!token} onClick={() => setEdit(tab === "drivers" ? { kind: "driver", name: "", phone: "", password: "", active: true } : { kind: "vehicle", plate: "", capacity_m3: 3.5, capacity_kg: 800, active: true, driverId1: "", driverId2: "" })}>{tab === "drivers" ? "Thêm tài xế" : "Thêm xe"}</button>
+      <button className="btn" disabled={!token} onClick={() => setEdit(tab === "drivers" ? { kind: "driver", name: "", email: "", phone: "", password: "", active: true } : { kind: "vehicle", plate: "", capacity_m3: 3.5, capacity_kg: 800, active: true, driverId1: "", driverId2: "" })}>{tab === "drivers" ? "Thêm tài xế" : "Thêm xe"}</button>
     </PageHead>
     {error && (
       <Notice
@@ -120,11 +131,14 @@ function Fleet() {
         </tr>)}</tbody>
       </table></div>
     </section>
-    {edit && <Modal title={edit.kind === "driver" ? "Thông tin tài xế" : "Thông tin xe"} onClose={() => setEdit(null)} footer={<><button className="btn secondary" onClick={() => setEdit(null)}>Huỷ</button><button className="btn" disabled={busy} onClick={save}>{busy ? "Đang lưu…" : "Lưu"}</button></>}>
+    {edit && <Modal title={edit.kind === "driver" ? "Thông tin tài xế" : "Thông tin xe"} onClose={() => { setEdit(null); setFieldErrors({}); setError(""); }} footer={<><button className="btn secondary" onClick={() => { setEdit(null); setFieldErrors({}); setError(""); }}>Huỷ</button><button className="btn" disabled={busy} onClick={save}>{busy ? "Đang lưu…" : "Lưu"}</button></>}>
       <div className="form-grid">
+        {error && <Notice tone="bad" className="full" onDismiss={() => setError("")}>{error}</Notice>}
         {edit.kind === "driver" ? <>
           <Field label="Họ tên" full><input className="input" value={edit.name} onChange={(event) => setEdit({ ...edit, name: event.target.value })} /></Field>
-          <Field label="Số điện thoại" hint="Dùng số này để đăng nhập tài khoản nhân viên giao hàng" full><input className="input" type="tel" value={edit.phone} onChange={(event) => setEdit({ ...edit, phone: event.target.value })} /></Field>
+          <Field label="Email" hint="Không bắt buộc" full><input className="input" type="email" aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? "driver-email-error" : undefined} value={edit.email || ""} onChange={(event) => { setEdit({ ...edit, email: event.target.value }); setFieldErrors((previous) => ({ ...previous, email: "" })); }} />{fieldErrors.email && <div id="driver-email-error" className="small" role="alert" style={{ color: "var(--danger, #dc2626)" }}>{fieldErrors.email}</div>}</Field>
+          <Field label="Số điện thoại" hint="Dùng số này để đăng nhập tài khoản nhân viên giao hàng" full><input className="input" type="tel" aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? "driver-phone-error" : undefined} value={edit.phone} onChange={(event) => { setEdit({ ...edit, phone: event.target.value }); setFieldErrors((previous) => ({ ...previous, phone: "" })); }} />{fieldErrors.phone && <div id="driver-phone-error" className="small" role="alert" style={{ color: "var(--danger, #dc2626)" }}>{fieldErrors.phone}</div>}</Field>
+          <Field label="Vai trò" full><input className="input" value="Nhân viên giao hàng" disabled /></Field>
           {!edit.id && <Field label="Mật khẩu ban đầu" hint="Ít nhất 8 ký tự" full><input className="input" type="password" minLength={8} maxLength={128} autoComplete="new-password" value={edit.password} onChange={(event) => setEdit({ ...edit, password: event.target.value })} /></Field>}
         </> : <>
           <Field label="Loại giao hàng" full><select className="input" value={edit.delivery_type || "STANDARD"} onChange={(event) => setEdit({ ...edit, delivery_type: event.target.value })}><option value="STANDARD">Giao thường</option><option value="EXPRESS">Giao hỏa tốc</option></select></Field>
