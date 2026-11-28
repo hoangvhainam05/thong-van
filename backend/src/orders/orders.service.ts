@@ -375,7 +375,16 @@ export class OrdersService {
         actor,
       });
     });
-    return this.toOut(await this.findOne(id));
+    const updatedOrder = await this.findOne(id);
+    if ((body.status === OrderStatus.CONFIRMED || body.status === OrderStatus.READY) && this.orderConfirmationEmail) {
+      try {
+        const result = await this.orderConfirmationEmail.sendStatus(updatedOrder, body.status);
+        if (result !== 'sent') console.warn(`Order status email skipped for ${updatedOrder.code}: ${result}`);
+      } catch (error) {
+        console.error(`Order status email failed for ${updatedOrder.code}:`, error);
+      }
+    }
+    return this.toOut(updatedOrder);
   }
 
   async cancelOwn(id: number, customerId: number, reason: string) {

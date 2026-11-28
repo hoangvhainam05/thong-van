@@ -92,7 +92,7 @@ export class RoutesService {
     // pool, so querying the global DataSource from inside this transaction deadlocks.
     const setting = await this.dataSource.getRepository(SystemSetting).findOne({ where: { id: 1 } }).catch(() => null);
     const options = await this.solverOptions(shift, setting);
-    return this.dataSource.transaction(async (manager) => {
+    const optimized = await this.dataSource.transaction(async (manager) => {
     // Khóa kho để các lần tối ưu/sửa/chốt tuyến cùng ngày không ghi đè nhau.
     const warehouse = await manager.getRepository(Warehouse).createQueryBuilder('warehouse')
       .orderBy('warehouse.id', 'ASC').setLock('pessimistic_write').getOne();
@@ -299,6 +299,9 @@ export class RoutesService {
       distance_source: matrix.source,
     };
     });
+    const scheduledIds = optimized.routes.flatMap((route) => route.stops.map((stop) => stop.order_id)).filter((id) => !draftOrderIds.includes(id));
+    await this.sendStatusEmails(scheduledIds, 'SCHEDULED');
+    return optimized;
   }
 
   async list(routeDate: string, driverId?: number) {
@@ -317,6 +320,19 @@ export class RoutesService {
 
   async detail(id: number) {
     return this.toOut(await this.getRoute(id));
+  }
+
+  private async sendStatusEmails(ids: number[], status: 'SCHEDULED' | 'OUT_FOR_DELIVERY') {
+    for (const id of ids) {
+      try {
+        const order = await this.orders.findOne({ where: { id }, relations: { customer: true, items: { product: true } } });
+        if (!order) continue;
+        const result = await this.orderEmail.sendStatus(order, status);
+        if (result !== 'sent') this.logger.warn(`Không gửi được email ${status} cho đơn ${order.code || id}: ${result}`);
+      } catch (error) {
+        this.logger.error(`Gửi email ${status} thất bại cho đơn ${id}`, error instanceof Error ? error.stack : undefined);
+      }
+    }
   }
 
   async roadGeometry(id: number) {
@@ -472,7 +488,9 @@ export class RoutesService {
       }
       await routes.update(id, { status: RouteStatus.IN_PROGRESS });
     });
-    return this.toOut(await this.getRoute(id));
+    const startedRoute = await this.getRoute(id);
+    await this.sendStatusEmails((startedRoute.stops || []).map((stop) => stop.orderId), 'OUT_FOR_DELIVERY');
+    return this.toOut(startedRoute);
   }
 
   async arrive(stopId: number, driverId?: number | null) {

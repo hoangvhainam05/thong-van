@@ -63,7 +63,7 @@ export class OrderConfirmationEmailService {
     const html = `<!doctype html>
       <html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
         <div style="max-width:640px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:16px">
-          <h1 style="margin:0 0 8px;color:#1d4f91;font-size:24px">Thông Vân · ${delayedFrom ? 'Thông báo giao hàng chậm' : 'Xác nhận đơn hàng'}</h1>
+          <h1 style="margin:0 0 8px;color:#1d4f91;font-size:24px">Thông Vân · ${delayedFrom ? 'Thông báo giao hàng chậm' : 'Đặt hàng thành công'}</h1>
           <p style="margin:0 0 22px;color:#475569">${delayedFrom ? `Xin lỗi ${safe(order.customer.name)}, do đơn hàng gặp sự cố và chưa được xếp tuyến, đơn sẽ giao chậm sang ngày ${safe(deliveryDate)} trong khung giờ đã chọn. Ngày giao trước đó: ${safe(formatDate(delayedFrom))}.` : `Cảm ơn ${safe(order.customer.name)} đã đặt hàng.`}</p>
           <div style="padding:16px;background:#eff6ff;border-radius:12px"><span style="color:#475569">Mã đơn hàng</span><br><b style="font-size:22px">${safe(code)}</b></div>
           <h2 style="margin:24px 0 8px;font-size:18px">Thông tin đơn hàng</h2>
@@ -95,9 +95,32 @@ export class OrderConfirmationEmailService {
     await transporter.sendMail({
       from: `Thông Vân <${user}>`,
       to,
-      subject: delayedFrom ? `Thông báo giao hàng chậm · Đơn hàng ${code}` : `Thông Vân xác nhận đơn hàng ${code}`,
+      subject: delayedFrom ? `Thông báo giao hàng chậm · Đơn hàng ${code}` : `Đặt hàng thành công · Đơn hàng ${code}`,
       text,
       html,
+    });
+    return 'sent';
+  }
+
+  async sendStatus(order: Order, status: 'CONFIRMED' | 'READY' | 'SCHEDULED' | 'OUT_FOR_DELIVERY'): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER, pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+    const descriptions = {
+      CONFIRMED: ['Đơn hàng đã được xác nhận', 'Cửa hàng đã xác nhận đơn hàng của bạn.'],
+      READY: ['Đơn hàng đã chuẩn bị xong', 'Đơn hàng của bạn đã được chuẩn bị và sẵn sàng để xếp lịch giao.'],
+      SCHEDULED: ['Đơn hàng đã được xếp lịch giao', 'Đơn hàng của bạn đã được xếp vào tuyến giao hàng.'],
+      OUT_FOR_DELIVERY: ['Đơn hàng đang được giao', 'Tài xế đã xuất phát và đang giao đơn hàng của bạn.'],
+    } as const;
+    const [title, message] = descriptions[status];
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const trackingUrl = this.trackingUrl(code);
+    const details = `Mã đơn hàng: ${code}\nThời gian dự kiến: ${formatDate(order.deliveryDate)}, ${formatTime(order.timeWindowStart)}–${formatTime(order.timeWindowEnd)}\nTra cứu đơn hàng: ${trackingUrl}`;
+    await createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000 }).sendMail({
+      from: `Thông Vân <${user}>`, to, subject: `${title} · ${code}`,
+      text: `${message}\n\n${details}`,
+      html: `<div style="font-family:Arial,sans-serif;color:#172033"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><p>Mã đơn hàng: <b>${escapeHtml(code)}</b></p><p>Thời gian dự kiến: ${escapeHtml(formatDate(order.deliveryDate))}, ${escapeHtml(formatTime(order.timeWindowStart))}–${escapeHtml(formatTime(order.timeWindowEnd))}</p><a href="${escapeHtml(trackingUrl)}">Tra cứu đơn hàng</a></div>`,
     });
     return 'sent';
   }
