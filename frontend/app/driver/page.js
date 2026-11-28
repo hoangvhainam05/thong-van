@@ -363,8 +363,12 @@ export default function DriverToday() {
                             multiple
                             onChange={(e) => {
                               const selected = Array.from(e.target.files || []);
-                              setPhotos((previous) => [...previous, ...selected].slice(0, 5));
-                              setUploadErrors((previous) => ({ ...previous, [next.stop_id]: selected.some((photo) => photo.size > MAX_PROOF_BYTES) ? "Ảnh quá lớn. Vui lòng chọn ảnh không quá 4 MB hoặc giảm dung lượng ảnh trước khi tải lên." : photos.length + selected.length > 5 ? "Chỉ có thể chọn tối đa 5 ảnh." : "" }));
+                              const valid = selected.filter((photo) => photo.size <= MAX_PROOF_BYTES);
+                              setPhotos((previous) => [...previous, ...valid].slice(0, 5));
+                              const messages = [];
+                              if (valid.length !== selected.length) messages.push("Ảnh quá 4 MB không được thêm. Vui lòng chọn ảnh nhỏ hơn hoặc giảm dung lượng ảnh.");
+                              if (photos.length + valid.length > 5) messages.push("Chỉ có thể chọn tối đa 5 ảnh.");
+                              setUploadErrors((previous) => ({ ...previous, [next.stop_id]: messages.join(" ") }));
                               e.target.value = "";
                             }}
                             style={{ flex: 1 }}
