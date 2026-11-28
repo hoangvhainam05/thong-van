@@ -11,7 +11,6 @@ import { playSuccess, playRadarPing } from "@/lib/audio-juice";
 import {
   Phone,
   Navigation,
-  Camera,
   CheckCircle2,
   AlertOctagon,
   Play,
@@ -32,6 +31,7 @@ const FAIL = [
   "Không đủ chỗ lắp đặt",
   "Hàng lỗi, khách từ chối nhận",
 ];
+const MAX_PROOF_BYTES = 4 * 1024 * 1024;
 
 export default function DriverToday() {
   const { can } = useStore();
@@ -125,7 +125,11 @@ export default function DriverToday() {
   }, [payos, token]);
 
   async function upload(stop) {
-    if (!photos.length) return;
+    if (!photos.length) return true;
+    if (photos.some((photo) => photo.size > MAX_PROOF_BYTES)) {
+      setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: "Ảnh quá lớn. Vui lòng chọn ảnh không quá 4 MB hoặc giảm dung lượng ảnh trước khi tải lên." }));
+      return false;
+    }
     setBusy(true);
     setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: "" }));
     let uploaded = 0;
@@ -136,9 +140,11 @@ export default function DriverToday() {
         await api(`/api/driver/stops/${stop.stop_id}/proof`, { method: "POST", token, body: form });
         uploaded++;
       }
-      playSuccess();
+      return true;
     } catch (e) {
-      setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: `Tải ảnh không thành công: ${e.message}` }));
+      const message = e.status === 413 ? "Ảnh quá lớn để tải lên. Vui lòng chọn ảnh không quá 4 MB hoặc giảm dung lượng ảnh." : e.message;
+      setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: `Tải ảnh không thành công: ${message}` }));
+      return false;
     } finally {
       setPhotos((previous) => previous.slice(uploaded));
       await refresh();
@@ -343,7 +349,7 @@ export default function DriverToday() {
                   ) : (
                     <div className="stack-sm" style={{ marginTop: 8 }}>
                       <div className="stack-sm">
-                        <label className="small strong">Ảnh chụp bằng chứng nghiệm thu (tối đa 5 MB):</label>
+                        <label className="small strong">Ảnh chụp bằng chứng nghiệm thu (tối đa 4 MB mỗi ảnh):</label>
                         {next.has_proof && (
                           <div className="notice ok row" style={{ gap: 6, alignItems: "center" }}>
                             <CheckCircle2 size={16} />
@@ -354,22 +360,17 @@ export default function DriverToday() {
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
-                            capture="environment"
                             multiple
-                            onChange={(e) => setPhotos(Array.from(e.target.files || []).slice(0, 5))}
+                            onChange={(e) => {
+                              const selected = Array.from(e.target.files || []);
+                              setPhotos((previous) => [...previous, ...selected].slice(0, 5));
+                              setUploadErrors((previous) => ({ ...previous, [next.stop_id]: selected.some((photo) => photo.size > MAX_PROOF_BYTES) ? "Ảnh quá lớn. Vui lòng chọn ảnh không quá 4 MB hoặc giảm dung lượng ảnh trước khi tải lên." : photos.length + selected.length > 5 ? "Chỉ có thể chọn tối đa 5 ảnh." : "" }));
+                              e.target.value = "";
+                            }}
                             style={{ flex: 1 }}
                           />
-                          <button
-                            className="btn secondary row btn-tactile"
-                            style={{ gap: 6 }}
-                            disabled={!photos.length || busy || !can("delivery.update")}
-                            onClick={() => upload(next)}
-                          >
-                            <Camera size={15} />
-                            <span>Tải {photos.length ? `${photos.length} ảnh lên` : "ảnh lên"}</span>
-                          </button>
                         </div>
-                        {photos.length > 0 && <div className="tiny muted">Đã chọn {photos.length} ảnh. Nhấn “Tải {photos.length} ảnh lên” để lưu ảnh · mỗi ảnh tối đa 5 MB.</div>}
+                        {photos.length > 0 && <div className="stack-sm"><div className="tiny muted">Đã chọn {photos.length} ảnh. Ảnh sẽ được tải lên khi xác nhận giao thành công.</div>{photos.map((photo, index) => <div className="row small" key={`${photo.name}-${index}`}><span>{photo.name}</span><button type="button" className="btn ghost sm" disabled={busy} onClick={() => setPhotos((previous) => previous.filter((_, i) => i !== index))}>Xóa</button></div>)}</div>}
                         {uploadErrors[next.stop_id] && <div className="notice bad small" role="alert">{uploadErrors[next.stop_id]}</div>}
                       </div>
 
@@ -426,11 +427,13 @@ export default function DriverToday() {
                           disabled={busy || !can("delivery.update")}
                           onClick={async () => {
                             const missing = [];
-                            if (!next.has_proof) missing.push(photos.length ? "Ảnh đã chọn chưa được tải lên. Hãy nhấn nút tải ảnh lên." : "Vui lòng tải ít nhất một ảnh nghiệm thu lên.");
+                            if (!next.has_proof && !photos.length) missing.push("Vui lòng chọn ít nhất một ảnh nghiệm thu.");
+                            if (photos.some((photo) => photo.size > MAX_PROOF_BYTES)) missing.push("Mỗi ảnh phải không quá 4 MB.");
                             if (cod > 0 && payosPending) missing.push("Vui lòng chờ PayOS xác nhận thanh toán hoặc hủy yêu cầu thanh toán online.");
                             else if (cod > 0 && !cash) missing.push(`Vui lòng xác nhận đã thu đủ ${vnd(cod)} tiền mặt của khách.`);
                             setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: missing }));
                             if (missing.length) return;
+                            if (!(await upload(next))) return;
                             if (
                               await run(`/api/driver/stops/${next.stop_id}/complete`, {
                                 success: true,
