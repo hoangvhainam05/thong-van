@@ -42,6 +42,8 @@ export default function DriverToday() {
   const [fail, setFail] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [cash, setCash] = useState(false);
+  const [completionErrors, setCompletionErrors] = useState({});
+  const [uploadErrors, setUploadErrors] = useState({});
   const [payos, setPayos] = useState(null);
   const token = loadToken();
 
@@ -124,13 +126,24 @@ export default function DriverToday() {
 
   async function upload(stop) {
     if (!photos.length) return;
-    for (const photo of photos) {
-      const form = new FormData();
-      form.append("file", photo);
-      if (!(await run(`/api/driver/stops/${stop.stop_id}/proof`, form))) return;
+    setBusy(true);
+    setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: "" }));
+    let uploaded = 0;
+    try {
+      for (const photo of photos) {
+        const form = new FormData();
+        form.append("file", photo);
+        await api(`/api/driver/stops/${stop.stop_id}/proof`, { method: "POST", token, body: form });
+        uploaded++;
+      }
+      playSuccess();
+    } catch (e) {
+      setUploadErrors((previous) => ({ ...previous, [stop.stop_id]: `Tải ảnh không thành công: ${e.message}` }));
+    } finally {
+      setPhotos((previous) => previous.slice(uploaded));
+      await refresh();
+      setBusy(false);
     }
-    setPhotos([]);
-    playSuccess();
   }
 
   if (loading) return <DriverRouteSkeleton />;
@@ -357,6 +370,7 @@ export default function DriverToday() {
                           </button>
                         </div>
                         {photos.length > 0 && <div className="tiny muted">Đã chọn {photos.length} ảnh. Nhấn “Tải {photos.length} ảnh lên” để lưu ảnh · mỗi ảnh tối đa 5 MB.</div>}
+                        {uploadErrors[next.stop_id] && <div className="notice bad small" role="alert">{uploadErrors[next.stop_id]}</div>}
                       </div>
 
                       {cod > 0 && (
@@ -387,9 +401,10 @@ export default function DriverToday() {
                         </div>
                       )}
 
-                      {!next.has_proof && (
-                        <div className="notice warn small" role="status">
-                          Cần tải ít nhất một ảnh nghiệm thu lên trước khi xác nhận giao thành công.
+                      {completionErrors[next.stop_id]?.length > 0 && (
+                        <div className="notice warn small" role="alert">
+                          <b>Chưa thể xác nhận giao thành công:</b>
+                          <ul>{completionErrors[next.stop_id].map((message) => <li key={message}>{message}</li>)}</ul>
                         </div>
                       )}
                       <div className="big-actions" style={{ marginTop: 8 }}>
@@ -408,8 +423,14 @@ export default function DriverToday() {
                         <button
                           className="btn go btn-glow row btn-tactile"
                           style={{ gap: 6, justifyContent: "center", minHeight: 48 }}
-                          disabled={busy || !can("delivery.update") || !next.has_proof || (cod > 0 && (payosPending || !cash))}
+                          disabled={busy || !can("delivery.update")}
                           onClick={async () => {
+                            const missing = [];
+                            if (!next.has_proof) missing.push(photos.length ? "Ảnh đã chọn chưa được tải lên. Hãy nhấn nút tải ảnh lên." : "Vui lòng tải ít nhất một ảnh nghiệm thu lên.");
+                            if (cod > 0 && payosPending) missing.push("Vui lòng chờ PayOS xác nhận thanh toán hoặc hủy yêu cầu thanh toán online.");
+                            else if (cod > 0 && !cash) missing.push(`Vui lòng xác nhận đã thu đủ ${vnd(cod)} tiền mặt của khách.`);
+                            setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: missing }));
+                            if (missing.length) return;
                             if (
                               await run(`/api/driver/stops/${next.stop_id}/complete`, {
                                 success: true,
@@ -418,6 +439,7 @@ export default function DriverToday() {
                             ) {
                               setCash(false);
                               setPhotos([]);
+                              setCompletionErrors((previous) => ({ ...previous, [next.stop_id]: [] }));
                               playSuccess();
                               try {
                                 confetti({ particleCount: 90, spread: 65, origin: { y: 0.7 } });
