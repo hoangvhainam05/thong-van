@@ -594,6 +594,16 @@
   line-height: 1.6;
 }
 
+.foot-trust-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.foot-trust-item svg {
+  flex-shrink: 0;
+}
+
 /* Mobile Sidebar Toggle & Drawer */
 .shop-menu-toggle {
   display: none;

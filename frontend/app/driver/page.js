@@ -45,9 +45,19 @@ export default function DriverToday() {
   const [payos, setPayos] = useState(null);
   const token = loadToken();
 
+  function routesUrl() {
+    const routeId = new URLSearchParams(window.location.search).get("route");
+    return routeId ? "/api/driver/routes" : "/api/driver/routes?route_date=" + ymd();
+  }
+
+  function selectedRoutes(rows) {
+    const routeId = new URLSearchParams(window.location.search).get("route");
+    return routeId ? rows.filter((route) => String(route.id) === routeId) : rows;
+  }
+
   async function refresh() {
     try {
-      setRoutes(await api("/api/driver/routes?route_date=" + ymd(), { token }));
+      setRoutes(selectedRoutes(await api(routesUrl(), { token })));
       setError("");
     } catch (e) {
       setError(e.message);
@@ -107,7 +117,7 @@ export default function DriverToday() {
   useEffect(() => {
     if (!payos) return;
     const timer = setInterval(() => {
-      api("/api/driver/routes?route_date=" + ymd(), { token }).then(setRoutes).catch(() => {});
+      api(routesUrl(), { token }).then((rows) => setRoutes(selectedRoutes(rows))).catch(() => {});
     }, 5000);
     return () => clearInterval(timer);
   }, [payos, token]);
@@ -131,7 +141,7 @@ export default function DriverToday() {
         {error && <div className="notice bad">{error}</div>}
         <div className="panel">
           <Empty title="Hôm nay bạn chưa có tuyến">
-            Tuyến giao hàng sẽ tự động hiện ở đây sau khi quản lý phân công và chốt chuyến.
+            Không tìm thấy tuyến được chọn hoặc hôm nay bạn chưa có tuyến được phân công.
           </Empty>
         </div>
       </div>
@@ -343,10 +353,10 @@ export default function DriverToday() {
                             onClick={() => upload(next)}
                           >
                             <Camera size={15} />
-                            <span>Tải {photos.length || "ảnh"}</span>
+                            <span>Tải {photos.length ? `${photos.length} ảnh lên` : "ảnh lên"}</span>
                           </button>
                         </div>
-                        {photos.length > 0 && <div className="tiny muted">Đã chọn {photos.length} ảnh · mỗi ảnh tối đa 5 MB</div>}
+                        {photos.length > 0 && <div className="tiny muted">Đã chọn {photos.length} ảnh. Nhấn “Tải {photos.length} ảnh lên” để lưu ảnh · mỗi ảnh tối đa 5 MB.</div>}
                       </div>
 
                       {cod > 0 && (
@@ -377,6 +387,11 @@ export default function DriverToday() {
                         </div>
                       )}
 
+                      {!next.has_proof && (
+                        <div className="notice warn small" role="status">
+                          Cần tải ít nhất một ảnh nghiệm thu lên trước khi xác nhận giao thành công.
+                        </div>
+                      )}
                       <div className="big-actions" style={{ marginTop: 8 }}>
                         <button
                           className="btn danger row btn-tactile"

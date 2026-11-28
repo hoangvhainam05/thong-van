@@ -661,7 +661,14 @@ export class RoutesService {
         order_code: stop.order.code || '',
         customer_name: stop.order.recipientName || stop.order.customer.name,
         phone: stop.order.recipientPhone || stop.order.customer.phone,
-        items: (stop.order.items || []).map(item => ({ name: item.product.name, quantity: item.quantity, install_minutes: item.product.installMinutes, volume_m3: Number(item.product.volumeM3) * item.quantity })),
+        items: (stop.order.items || []).map(item => {
+          const packages = stop.order.packageDetails?.filter(detail => detail.productId === item.product.id) || [];
+          const packageQuantity = packages.reduce((sum, detail) => sum + detail.quantity, 0);
+          const volume = packageQuantity === item.quantity
+            ? packages.reduce((sum, detail) => sum + detail.lengthCm * detail.widthCm * detail.heightCm * detail.quantity / 1_000_000, 0)
+            : stop.order.volumeM3 == null ? Number(item.product.volumeM3) * item.quantity : null;
+          return { name: item.product.name, quantity: item.quantity, install_minutes: item.product.installMinutes, volume_m3: volume };
+        }),
         volume_m3: stop.order.volumeM3 == null ? (stop.order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0) : Number(stop.order.volumeM3),
         weight_kg: stop.order.weightKg == null ? (stop.order.items || []).reduce((sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0) : Number(stop.order.weightKg),
         note: stop.order.note,

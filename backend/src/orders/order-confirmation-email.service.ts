@@ -10,7 +10,7 @@ type SendResult = 'sent' | 'missing-email' | 'smtp-not-configured';
 export class OrderConfirmationEmailService {
   constructor(private readonly config: ConfigService) {}
 
-  async send(order: Order): Promise<SendResult> {
+  async send(order: Order, delayedFrom?: string): Promise<SendResult> {
     const to = order.customer?.email?.trim().toLowerCase();
     if (!to) return 'missing-email';
 
@@ -35,7 +35,8 @@ export class OrderConfirmationEmailService {
     const safe = (value: string) => escapeHtml(value);
 
     const text = [
-      `Cảm ơn ${order.customer.name} đã đặt hàng tại Thông Vân.`,
+      delayedFrom ? `Xin lỗi ${order.customer.name}, do đơn hàng gặp sự cố và chưa được xếp tuyến, đơn sẽ được giao chậm sang ngày ${deliveryDate}, trong khung giờ đã chọn.` : `Cảm ơn ${order.customer.name} đã đặt hàng tại Thông Vân.`,
+      ...(delayedFrom ? [`Ngày giao trước đó: ${formatDate(delayedFrom)}`] : []),
       `Mã đơn hàng: ${code}`,
       '',
       'Sản phẩm:',
@@ -62,8 +63,8 @@ export class OrderConfirmationEmailService {
     const html = `<!doctype html>
       <html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#172033">
         <div style="max-width:640px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:16px">
-          <h1 style="margin:0 0 8px;color:#1d4f91;font-size:24px">Thông Vân · Xác nhận đơn hàng</h1>
-          <p style="margin:0 0 22px;color:#475569">Cảm ơn ${safe(order.customer.name)} đã đặt hàng.</p>
+          <h1 style="margin:0 0 8px;color:#1d4f91;font-size:24px">Thông Vân · ${delayedFrom ? 'Thông báo giao hàng chậm' : 'Xác nhận đơn hàng'}</h1>
+          <p style="margin:0 0 22px;color:#475569">${delayedFrom ? `Xin lỗi ${safe(order.customer.name)}, do đơn hàng gặp sự cố và chưa được xếp tuyến, đơn sẽ giao chậm sang ngày ${safe(deliveryDate)} trong khung giờ đã chọn. Ngày giao trước đó: ${safe(formatDate(delayedFrom))}.` : `Cảm ơn ${safe(order.customer.name)} đã đặt hàng.`}</p>
           <div style="padding:16px;background:#eff6ff;border-radius:12px"><span style="color:#475569">Mã đơn hàng</span><br><b style="font-size:22px">${safe(code)}</b></div>
           <h2 style="margin:24px 0 8px;font-size:18px">Thông tin đơn hàng</h2>
           <table style="width:100%;border-collapse:collapse">${itemRows}
@@ -94,7 +95,7 @@ export class OrderConfirmationEmailService {
     await transporter.sendMail({
       from: `Thông Vân <${user}>`,
       to,
-      subject: `Thông Vân xác nhận đơn hàng ${code}`,
+      subject: delayedFrom ? `Thông báo giao hàng chậm · Đơn hàng ${code}` : `Thông Vân xác nhận đơn hàng ${code}`,
       text,
       html,
     });

@@ -58,6 +58,10 @@
     {
       "path": "/api/orders/cron/expire-payos",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/orders/cron/delivery-delays",
+      "schedule": "0 17 * * *"
     }
   ]
 }

@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
+import { DeliveryDelayService } from './delivery-delay.service';
 import { PaymentSupportService } from './payment-support.service';
 import { AuthGuard, AuthRequest, RequirePermission } from '../auth/auth.guard';
 import { OrderStatus } from '../database/entities';
@@ -27,12 +28,20 @@ import { OrdersService } from './orders.service';
 
 @Controller('api/orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService, private readonly payos: PayosService, private readonly support: PaymentSupportService) {}
+  constructor(private readonly orders: OrdersService, private readonly payos: PayosService, private readonly support: PaymentSupportService, private readonly delays: DeliveryDelayService) {}
 
   @Get('payment-support')
   @UseGuards(AuthGuard)
   @RequirePermission('order.view_all')
   supportList() { return this.support.list(); }
+
+  @Get('cron/delivery-delays')
+  async deliveryDelays(@Req() req: AuthRequest) {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) throw new ServiceUnavailableException('CRON_SECRET chưa được cấu hình.');
+    if (req.headers.authorization !== `Bearer ${secret}`) throw new ForbiddenException();
+    return this.delays.run();
+  }
 
   @Get('cron/expire-payos')
   async expirePayosOrders(@Req() req: AuthRequest) {

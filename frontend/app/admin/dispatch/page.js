@@ -1249,7 +1249,7 @@ function Dispatch() {
                             </div>
                             <div className="tiny" style={{ marginTop: 3 }}>
                               {(stop.items || [])
-                                .map((item) => `${item.name} × ${item.quantity} (${Number(item.volume_m3 || 0).toFixed(3)} m³)`)
+                                .map((item) => `${item.name} × ${item.quantity}${item.volume_m3 == null ? "" : ` (${Number(item.volume_m3).toFixed(3)} m³)`}`)
                                 .join(", ")}{" "}
                               · Tổng {Number(stop.volume_m3 || 0).toFixed(3)} m³
                             </div>
