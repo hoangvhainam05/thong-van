@@ -3413,3 +3413,9 @@
   .product-excel-actions { width: 100%; }
   .product-form-actions { margin-left: auto; }
 }
+
+.delivery-filters{display:grid;grid-template-columns:minmax(220px,2fr) repeat(4,minmax(145px,1fr));align-items:center;gap:10px;margin-bottom:14px}
+.delivery-filters .input{width:100%;min-width:0}
+.delivery-address{max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1100px){.delivery-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filters>input:first-child{grid-column:1/-1}}
+@media(max-width:640px){.delivery-filters{grid-template-columns:1fr}.delivery-filters>input:first-child{grid-column:auto}.delivery-table{min-width:1050px}}

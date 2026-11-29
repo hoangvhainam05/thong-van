@@ -262,7 +262,6 @@ export default function DriverToday() {
                     <Compass size={16} />
                     <b>Điểm tiếp theo: Số {next.sequence}</b>
                   </span>
-                  <span>Kế hoạch: {hhmm(next.planned_arrival)}</span>
                 </div>
 
                 <div className="ns-body stack-sm">

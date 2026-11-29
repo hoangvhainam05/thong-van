@@ -24,6 +24,8 @@ import {
   AlertCircle,
   Radio,
   Sliders,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 const REASON = {
@@ -147,6 +149,7 @@ function Dispatch() {
   const [orders, setOrders] = useState([]);
   const [failedOrders, setFailedOrders] = useState([]);
   const [routes, setRoutes] = useState([]);
+  const [collapsedRoutes, setCollapsedRoutes] = useState({});
   const [drivers, setDrivers] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [warehouse, setWarehouse] = useState(null);
@@ -1141,6 +1144,16 @@ function Dispatch() {
                       </span>
                     </div>
                     <div className="row" style={{ gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn ghost sm btn-tactile"
+                        aria-expanded={!collapsedRoutes[route.id]}
+                        aria-controls={`route-body-${route.id}`}
+                        onClick={() => setCollapsedRoutes((current) => ({ ...current, [route.id]: !current[route.id] }))}
+                      >
+                        {collapsedRoutes[route.id] ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+                        {collapsedRoutes[route.id] ? "Mở rộng" : "Thu gọn"}
+                      </button>
                       <Link className="btn ghost sm btn-tactile" href={"/admin/routes/" + route.id}>
                         Chi tiết
                       </Link>
@@ -1170,7 +1183,7 @@ function Dispatch() {
                     </div>
                   </div>
 
-                  <div className="panel-body stack-sm">
+                  <div id={`route-body-${route.id}`} className="panel-body stack-sm" style={collapsedRoutes[route.id] ? { display: "none" } : undefined}>
                     {/* Visual Vehicle Cargo Meter */}
                     <div
                       className="cargo-stats-block"
