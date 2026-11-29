@@ -12,8 +12,9 @@ import { CalendarDays } from "lucide-react";
 import { Empty, OrderBadge, RouteBadge, SkeletonTable } from "@/components/ui";
 
 const ORDER_FILTERS = [
-  ["ALL", "Tất cả"], ["READY", "Sẵn sàng giao"], ["SCHEDULED", "Đã xếp tuyến"],
-  ["OUT_FOR_DELIVERY", "Đang giao"], ["DELIVERED", "Đã giao"], ["FAILED", "Giao thất bại"],
+  ["ALL", "Tất cả"], ["PENDING", "Chờ xác nhận"], ["CONFIRMED", "Đã xác nhận"],
+  ["READY", "Sẵn sàng giao"], ["SCHEDULED", "Đã xếp lịch"], ["OUT_FOR_DELIVERY", "Đang giao"],
+  ["DELIVERED", "Đã giao"], ["FAILED", "Giao thất bại"], ["CANCELLED", "Đã hủy"],
 ];
 const ROUTE_LABELS = { DRAFT: "Bản nháp", LOCKED: "Đã chốt tuyến", IN_PROGRESS: "Đang giao", DONE: "Tuyến hoàn tất" };
 const ROUTE_FILTERS = [["ALL", "Tất cả"], ...Object.entries(ROUTE_LABELS).map(([value, label]) => [value, label])];
