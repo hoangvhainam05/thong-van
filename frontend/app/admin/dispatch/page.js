@@ -52,18 +52,20 @@ function shiftLabel(shift) {
   return shift === "AFTERNOON" ? "Ca chiều" : "Ca sáng";
 }
 
-function DatePickerModal({ value, minDate = ymd(), onClose, onApply }) {
+function DatePickerModal({ value, minDate = "", onClose, onApply }) {
   const [selectedDate, setSelectedDate] = useState(value);
   const [year, month] = selectedDate.split("-").map(Number);
   const [viewMonth, setViewMonth] = useState(() => new Date(year, month - 1, 1));
   const firstDay = (viewMonth.getDay() + 6) % 7;
   const days = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0).getDate();
-  const showToday = () => {
-    const today = new Date();
-    const earliest = ymd(today) < minDate ? new Date(`${minDate}T00:00:00`) : today;
-    setSelectedDate(ymd(earliest));
-    setViewMonth(new Date(earliest.getFullYear(), earliest.getMonth(), 1));
+  const selectRelativeDay = (offset) => {
+    const day = new Date();
+    day.setDate(day.getDate() + offset);
+    setSelectedDate(ymd(day));
+    setViewMonth(new Date(day.getFullYear(), day.getMonth(), 1));
   };
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
   return (
     <Modal
       title="Chọn ngày giao"
@@ -117,7 +119,7 @@ function DatePickerModal({ value, minDate = ymd(), onClose, onApply }) {
               <button
                 key={day}
                 type="button"
-                disabled={dayValue < minDate}
+                disabled={!!minDate && dayValue < minDate}
                 className={`dispatch-calendar-day ${dayValue === selectedDate ? "selected" : ""} ${
                   dayValue === ymd() ? "today" : ""
                 }`}
@@ -131,9 +133,10 @@ function DatePickerModal({ value, minDate = ymd(), onClose, onApply }) {
           })}
         </div>
         <div className="dispatch-calendar-bottom">
-          <button type="button" className="btn ghost sm" onClick={showToday}>
-            {minDate > ymd() ? "Ngày sớm nhất" : "Hôm nay"}
-          </button>
+          <div className="row" style={{ gap: 4 }}>
+            <button type="button" className="btn ghost sm" disabled={!!minDate && ymd() < minDate} onClick={() => selectRelativeDay(0)}>Hôm nay</button>
+            <button type="button" className="btn ghost sm" disabled={!!minDate && ymd(tomorrow) < minDate} onClick={() => selectRelativeDay(1)}>Ngày mai</button>
+          </div>
           <span className="small muted">Đã chọn: {selectedDate.split("-").reverse().join("/")}</span>
         </div>
       </div>
@@ -360,7 +363,7 @@ function Dispatch() {
                   next.setDate(next.getDate() + 1);
                   return ymd(next);
                 })()
-              : ymd()
+              : ""
           }
           onClose={() => {
             setDatePickerOpen(false);
