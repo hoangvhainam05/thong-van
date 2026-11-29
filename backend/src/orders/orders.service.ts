@@ -181,7 +181,7 @@ export class OrdersService {
         distanceFee: quote?.shippingBreakdown?.distanceFee ?? null,
         volumeFee: quote?.shippingBreakdown ? 0 : null,
         weightFee: quote?.shippingBreakdown ? 0 : null,
-        expressFee: quote?.shippingBreakdown ? 0 : null,
+        expressFee: quote?.shippingBreakdown?.expressFee ?? null,
         shippingDiscount,
         shippingRateVersion: quote?.shippingRateVersion ?? null,
         total: String(total),

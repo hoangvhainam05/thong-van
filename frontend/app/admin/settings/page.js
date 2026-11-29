@@ -23,6 +23,7 @@ function Settings() {
         setData(res);
         setForm({
           shipping_fee: res.shipping?.fee ?? 150000,
+          shipping_express_fee: res.shipping?.express_fee ?? 10000,
           shipping_free_distance_km: res.shipping?.free_distance_km ?? 20,
           shipping_first_band_end_km: res.shipping?.first_band_end_km ?? 30,
           shipping_first_band_fee: res.shipping?.first_band_fee ?? 150000,
@@ -60,6 +61,7 @@ function Settings() {
     try {
       const payload = {
         shipping_fee: Number(form.shipping_fee),
+        shipping_express_fee: Number(form.shipping_express_fee),
         shipping_free_distance_km: Number(form.shipping_free_distance_km),
         shipping_first_band_end_km: Number(form.shipping_first_band_end_km),
         shipping_first_band_fee: Number(form.shipping_first_band_fee),
@@ -146,8 +148,10 @@ function Settings() {
 
           <section className="panel panel-pad stack-sm">
             <h3 className="section-title">Điều kiện giao hỏa tốc</h3>
+            <p className="small muted">Phụ phí hỏa tốc = đơn giá mỗi km × quãng đường thực tế, cộng vào cước giao hàng thông thường.</p>
             <p className="small muted">Giới hạn kiểm tra lại bằng thời gian backend và số liệu tuyến đường, kiện hàng, tồn kho, sức chứa xe.</p>
             <div className="grid-2">
+              <label className="field"><span>Phụ phí giao hỏa tốc (₫/km)</span><input type="number" className="input" min="0" step="1" required value={form.shipping_express_fee} onChange={(e) => setForm({ ...form, shipping_express_fee: e.target.value })} /></label>
               <label className="field"><span>Ngừng nhận hỏa tốc (HH:mm, không bao gồm giờ này)</span><input type="text" className="input" pattern="^([01]\d|2[0-3]):[0-5]\d$" value={form.express_cutoff_time} onChange={(e) => setForm({ ...form, express_cutoff_time: e.target.value })} /></label>
               <label className="field"><span>Thời gian tối đa (phút)</span><input type="number" className="input" min="1" max="1440" value={form.express_max_minutes} onChange={(e) => setForm({ ...form, express_max_minutes: e.target.value })} /></label>
               <label className="field"><span>Khoảng cách tối đa (km)</span><input type="number" className="input" min="0.1" step="0.1" value={form.express_max_distance_km} onChange={(e) => setForm({ ...form, express_max_distance_km: e.target.value })} /></label>

@@ -3,6 +3,7 @@ import { buildShippingBreakdown, distanceShippingFee, expressEligibility, Shippi
 const rules: ShippingRules = {
   dayStart: '08:00', dayEnd: '18:00', expressCutoff: '16:00', expressMaxMinutes: 300,
   expressMaxDistanceKm: 10, expressMaxWeightKg: null,
+  expressFeePerKm: 10000,
   freeDistanceKm: 20, firstDistanceBandEndKm: 30, firstDistanceBandFee: 150000,
   nextDistanceStepKm: 10, nextDistanceStepFee: 50000,
   preparationMinutes: 10, handoverMinutes: 5,
@@ -66,9 +67,10 @@ describe('shipping price and standard ETA', () => {
     expect(distanceShippingFee(8, customized)).toBe(120000);
     expect(distanceShippingFee(9, customized)).toBe(140000);
   });
-  test('charges only the distance band, including for express delivery', () => {
-    const fee = buildShippingBreakdown({ distanceKm: 35, rules });
-    expect(fee).toEqual({ distanceFee: 200000, totalFee: 200000 });
+  test('adds the configured per-kilometre express surcharge to the ordinary distance fee', () => {
+    expect(buildShippingBreakdown({ distanceKm: 2.5, rules, deliveryType: 'EXPRESS' })).toEqual({ distanceFee: 0, expressFee: 25000, totalFee: 25000 });
+    expect(buildShippingBreakdown({ distanceKm: 35, rules, deliveryType: 'EXPRESS' })).toEqual({ distanceFee: 200000, expressFee: 350000, totalFee: 550000 });
+    expect(buildShippingBreakdown({ distanceKm: 2.5, rules, deliveryType: 'STANDARD' }).totalFee).toBe(0);
   });
   test('uses the distance threshold for free delivery regardless of order subtotal', () => {
     const free = buildShippingBreakdown({ distanceKm: 20, rules });

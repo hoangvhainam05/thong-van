@@ -188,7 +188,7 @@ export class ProductCatalogService {
         express: {
           order_cutoff_time: row?.expressCutoffTime || '16:00',
           max_distance_km: Number(row?.expressMaxDistanceKm ?? 10),
-          extra_fee_vnd: Number(row?.shippingExpressFee ?? 10000),
+          extra_fee_per_km_vnd: Number(row?.shippingExpressFee ?? 10000),
           note: 'Giao nhanh chỉ áp dụng khi đơn đủ điều kiện; hệ thống kiểm tra ở bước thanh toán.',
         },
         order_tracking: 'Khách theo dõi đơn ở trang "Theo dõi đơn": xem còn bao nhiêu điểm giao trước mình và khung giờ dự kiến.',

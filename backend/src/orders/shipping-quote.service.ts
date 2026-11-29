@@ -101,7 +101,7 @@ export class ShippingQuoteService {
     const estimatedDeliveryMinutes = etaMinutes(route.distanceKm, route.travelMinutes, rules);
     const express = expressEligibility({ acceptedAt, distanceKm: route.distanceKm, volumeM3, weightKg, durationMinutes: estimatedDeliveryMinutes, hasStock, hasVehicleCapacity, rules });
     const estimatedArrivalAt = deliveryType === 'EXPRESS' ? express.estimatedArrivalAt : standardArrivalAt(acceptedAt, estimatedDeliveryMinutes, rules);
-    const breakdown = buildShippingBreakdown({ distanceKm: route.distanceKm, rules });
+    const breakdown = buildShippingBreakdown({ distanceKm: route.distanceKm, rules, deliveryType });
     const totalFee = Math.max(0, breakdown.totalFee);
     return {
       quoteAvailable: true,
@@ -146,6 +146,7 @@ export class ShippingQuoteService {
       expressCutoff: row?.expressCutoffTime || '16:00', expressMaxMinutes: Number(row?.expressMaxMinutes ?? 300),
       expressMaxDistanceKm: Number(row?.expressMaxDistanceKm ?? 10),
       expressMaxWeightKg: row?.expressMaxWeightKg == null ? null : Number(row.expressMaxWeightKg),
+      expressFeePerKm: Number(row?.shippingExpressFee ?? 10000),
       freeDistanceKm: Number(row?.shippingFreeDistanceKm ?? 20),
       firstDistanceBandEndKm: Number(row?.shippingFirstBandEndKm ?? 30),
       firstDistanceBandFee: Number(row?.shippingFirstBandFee ?? 150000),

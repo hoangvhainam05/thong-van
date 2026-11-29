@@ -7,6 +7,7 @@ export interface ShippingRules {
   expressMaxMinutes: number;
   expressMaxDistanceKm: number;
   expressMaxWeightKg: number | null;
+  expressFeePerKm: number;
   freeDistanceKm: number;
   firstDistanceBandEndKm: number;
   firstDistanceBandFee: number;
@@ -93,8 +94,9 @@ export function distanceShippingFee(distanceKm: number, rules: ShippingRules): n
   return Math.max(0, Math.trunc(rules.firstDistanceBandFee + additionalSteps * rules.nextDistanceStepFee));
 }
 
-export function buildShippingBreakdown(input: { distanceKm: number; rules: ShippingRules }) {
-  const { distanceKm, rules } = input;
+export function buildShippingBreakdown(input: { distanceKm: number; rules: ShippingRules; deliveryType?: DeliveryType }) {
+  const { distanceKm, rules, deliveryType } = input;
   const distanceFee = distanceShippingFee(distanceKm, rules);
-  return { distanceFee, totalFee: distanceFee };
+  const expressFee = deliveryType === 'EXPRESS' ? Math.round(Math.max(0, distanceKm) * rules.expressFeePerKm) : 0;
+  return { distanceFee, expressFee, totalFee: distanceFee + expressFee };
 }

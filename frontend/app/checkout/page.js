@@ -101,7 +101,8 @@ function Checkout() {
     setTimeout(() => setSuggestions([]), 250);
   };
   const [date, setDate] = useState(ymd());
-  const [win, setWin] = useState("pm");
+  const [win, setWin] = useState("day");
+  const defaultWindowFallback = useRef(false);
   const [deliveryType, setDeliveryType] = useState("STANDARD");
   const [shippingQuote, setShippingQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -204,7 +205,13 @@ function Checkout() {
     if (deliveryType !== "STANDARD") return;
     if (date < earliestStandardDate) { setDate(earliestStandardDate); return; }
     const selected = WINDOWS.find((window) => window.id === win);
-    if (selected && isSelectedWindowTooEarly(selected)) setWin("pm");
+    if (selected && isSelectedWindowTooEarly(selected)) {
+      defaultWindowFallback.current = win === "day";
+      setWin("pm");
+    } else if (defaultWindowFallback.current && date !== ymd()) {
+      defaultWindowFallback.current = false;
+      setWin("day");
+    }
   }, [deliveryType, date, earliestStandardDate, win]);
 
   if (catalogStatus === 'loading' || shippingStatus === 'loading') return <CheckoutSkeleton />;
@@ -523,7 +530,7 @@ function Checkout() {
               {deliveryType === "STANDARD" && <div className="choice" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
                 {WINDOWS.map((w) => (
                   <label key={w.id} aria-disabled={!!isSelectedWindowTooEarly(w)} style={isSelectedWindowTooEarly(w) ? { opacity: 0.5 } : undefined}>
-                    <input type="radio" name="win" checked={win === w.id} disabled={isSelectedWindowTooEarly(w)} onChange={() => setWin(w.id)} />
+                    <input type="radio" name="win" checked={win === w.id} disabled={isSelectedWindowTooEarly(w)} onChange={() => { defaultWindowFallback.current = false; setWin(w.id); }} />
                     <span><b>{w.label}</b><br /><span className="small muted">{`${w.start} – ${w.end}`}{w.hint ? `. ${w.hint}` : ""}</span></span>
                   </label>
                 ))}
@@ -566,6 +573,7 @@ function Checkout() {
               <div className="row between"><span className="muted">Thời gian lắp đặt dự kiến</span><span>{shippingQuote.estimatedInstallationMinutes > 0 ? formatDuration(shippingQuote.estimatedInstallationMinutes) : "Không cần lắp đặt"}</span></div>
               <div className="divider" />
               <div className="row between"><span className="muted">Cước theo quãng đường thực tế</span><span>{vnd(shippingQuote.shippingBreakdown.distanceFee)}</span></div>
+              {deliveryType === "EXPRESS" && <div className="row between"><span className="muted">Phụ phí giao hỏa tốc</span><span>{vnd(shippingQuote.shippingBreakdown.expressFee || 0)}</span></div>}
             </>}
             <div className="row between"><b>Phí giao hàng</b><span>{quoteLoading ? "Đang tính…" : shippingQuote?.quoteAvailable ? vnd(shippingQuote.shippingBreakdown.totalFee) : "Chưa báo giá"}</span></div>
           </div>

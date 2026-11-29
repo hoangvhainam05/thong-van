@@ -31,7 +31,7 @@ describe('ShippingQuoteService', () => {
     expect(quote.weightKg).toBe(10);
     expect(quote.estimatedInstallationMinutes).toBe(45);
     expect(quote.estimatedDeliveryMinutes).toBe(60);
-    expect(quote.shippingBreakdown).toMatchObject({ distanceFee: 0, totalFee: 0 });
+    expect(quote.shippingBreakdown).toMatchObject({ distanceFee: 0, expressFee: 80000, totalFee: 80000 });
     expect(quote.expressEligibility.eligible).toBe(true);
   });
 
@@ -88,7 +88,7 @@ describe('ShippingQuoteService', () => {
   test('ignores a client submitted shipping fee and applies current server rates', async () => {
     const { service } = setup([product()], { distanceKm: 25, travelMinutes: 45 });
     const quote = await service.quote({ ...input, shipping_fee: 1 } as any, new Date('2026-11-07T02:00:00Z'));
-    expect(quote.shippingBreakdown!.totalFee).toBe(150000);
+    expect(quote.shippingBreakdown!.totalFee).toBe(400000);
   });
 
   test('reflects an admin changed rate and version while an old order keeps its saved snapshot', async () => {
@@ -98,6 +98,7 @@ describe('ShippingQuoteService', () => {
     settingsRepo.findOne.mockResolvedValue({
       id: 1, shippingFreeDistanceKm: '5', shippingFirstBandEndKm: '30', shippingFirstBandFee: 80000,
       shippingDistanceStepKm: '10', shippingDistanceStepFee: 50000,
+      shippingExpressFee: 5000,
       deliveryDayStart: '08:00', deliveryDayEnd: '18:00', expressCutoffTime: '16:00',
       expressMaxMinutes: 300, expressMaxDistanceKm: '10', expressMaxVolumeM3: '0.1', expressMaxWeightKg: null,
       shippingPreparationMinutes: 10, shippingHandoverMinutes: 5,
@@ -105,7 +106,7 @@ describe('ShippingQuoteService', () => {
     } as any);
     const second = await service.quote(input, new Date('2026-11-07T02:00:00Z'));
     expect(second.shippingRateVersion).toBe(2);
-    expect(second.shippingBreakdown!.totalFee).toBe(80000);
-    expect(oldOrder).toEqual({ shippingFee: 0, shippingRateVersion: 1 });
+    expect(second.shippingBreakdown!.totalFee).toBe(120000);
+    expect(oldOrder).toEqual({ shippingFee: 80000, shippingRateVersion: 1 });
   });
 });
