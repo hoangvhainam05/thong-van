@@ -6,6 +6,9 @@ import { api, loadToken } from "@/lib/api";
 import { dateLabel, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
+import DatePickerModal from "@/components/DatePickerModal";
+import FilterSelect from "@/components/FilterSelect";
+import { CalendarDays } from "lucide-react";
 import { Empty, OrderBadge, RouteBadge, SkeletonTable } from "@/components/ui";
 
 const ORDER_FILTERS = [
@@ -17,6 +20,7 @@ const ROUTE_FILTERS = [["ALL", "Tất cả"], ...Object.entries(ROUTE_LABELS).ma
 
 function DeliveryManagement() {
   const [date, setDate] = useState(ymd());
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [routes, setRoutes] = useState([]);
   const [orders, setOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
@@ -77,10 +81,11 @@ function DeliveryManagement() {
   return <>
     <PageHead title="Quản lý giao hàng" sub="Theo dõi trạng thái giao từng đơn và tuyến giao theo ngày.">
       <div className="delivery-head-actions">
-        <label className="delivery-date-label"><span>Ngày giao</span><input className="input delivery-date-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        <div className="delivery-date-label"><span>Ngày giao</span><button type="button" className="input delivery-date-input delivery-date-trigger" onClick={() => setDatePickerOpen(true)} aria-label={`Chọn ngày giao, hiện tại ${date.split("-").reverse().join("/")}`}><span>{date.split("-").reverse().join("/")}</span><CalendarDays size={18} aria-hidden="true" /></button></div>
         <Link className="btn secondary delivery-dispatch-link" href={`/admin/dispatch?date=${date}`}>Mở điều phối</Link>
       </div>
     </PageHead>
+    {datePickerOpen && <DatePickerModal value={date} onClose={() => setDatePickerOpen(false)} onApply={(nextDate) => { setDate(nextDate); setDatePickerOpen(false); }} />}
     <div className="kpis" style={{ marginBottom: 16 }}>
       <div className="kpi"><div className="label">Đơn trong ngày</div><div className="value">{summary.total}</div></div>
       <div className="kpi"><div className="label">Đã được xếp tuyến</div><div className="value">{summary.assigned}</div><div className="tiny muted">Chưa đồng nghĩa đã giao</div></div>
@@ -89,10 +94,10 @@ function DeliveryManagement() {
     </div>
     <section className="panel panel-pad delivery-filters">
       <input className="input" placeholder="Tìm mã đơn, mã tuyến, khách, SĐT, địa chỉ" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Tìm đơn giao hàng" />
-      <select className="input" value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)} aria-label="Lọc trạng thái đơn">{ORDER_FILTERS.map(([value, label]) => <option key={value} value={value}>Đơn: {label}</option>)}</select>
-      <select className="input" value={routeStatus} onChange={(event) => setRouteStatus(event.target.value)} aria-label="Lọc trạng thái tuyến">{ROUTE_FILTERS.map(([value, label]) => <option key={value} value={value}>Tuyến: {label}</option>)}</select>
-      <select className="input" value={shift} onChange={(event) => setShift(event.target.value)} aria-label="Lọc ca giao"><option value="ALL">Tất cả ca</option><option value="MORNING">Ca sáng</option><option value="AFTERNOON">Ca chiều</option></select>
-      <select className="input" value={driverId} onChange={(event) => setDriverId(event.target.value)} aria-label="Lọc tài xế"><option value="ALL">Tất cả tài xế</option>{drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}</select>
+      <FilterSelect label="Lọc trạng thái đơn" value={orderStatus} onChange={setOrderStatus} options={ORDER_FILTERS.map(([value, label]) => ({ value, label: `Đơn: ${label}` }))} />
+      <FilterSelect label="Lọc trạng thái tuyến" value={routeStatus} onChange={setRouteStatus} options={ROUTE_FILTERS.map(([value, label]) => ({ value, label: `Tuyến: ${label}` }))} />
+      <FilterSelect label="Lọc ca giao" value={shift} onChange={setShift} options={[{ value: "ALL", label: "Tất cả ca" }, { value: "MORNING", label: "Ca sáng" }, { value: "AFTERNOON", label: "Ca chiều" }]} />
+      <FilterSelect label="Lọc tài xế" value={driverId} onChange={setDriverId} options={[{ value: "ALL", label: "Tất cả tài xế" }, ...drivers.map((driver) => ({ value: String(driver.id), label: driver.name }))]} />
       <span className="small muted">{rows.length} đơn phù hợp</span>
     </section>
     {error && <div className="notice bad" role="alert">{error}</div>}
