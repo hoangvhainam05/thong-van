@@ -13,7 +13,7 @@ const ORDER_FILTERS = [
   ["OUT_FOR_DELIVERY", "Đang giao"], ["DELIVERED", "Đã giao"], ["FAILED", "Giao thất bại"],
 ];
 const ROUTE_LABELS = { DRAFT: "Bản nháp", LOCKED: "Đã chốt tuyến", IN_PROGRESS: "Đang giao", DONE: "Tuyến hoàn tất" };
-const ROUTE_FILTERS = [["ALL", "Tất cả trạng thái tuyến"], ...Object.entries(ROUTE_LABELS).map(([value, label]) => [value, label])];
+const ROUTE_FILTERS = [["ALL", "Tất cả"], ...Object.entries(ROUTE_LABELS).map(([value, label]) => [value, label])];
 
 function DeliveryManagement() {
   const [date, setDate] = useState(ymd());
@@ -76,8 +76,10 @@ function DeliveryManagement() {
 
   return <>
     <PageHead title="Quản lý giao hàng" sub="Theo dõi trạng thái giao từng đơn và tuyến giao theo ngày.">
-      <label className="small">Ngày giao <input className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-      <Link className="btn secondary" href={`/admin/dispatch?date=${date}`}>Mở điều phối</Link>
+      <div className="delivery-head-actions">
+        <label className="delivery-date-label"><span>Ngày giao</span><input className="input delivery-date-input" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        <Link className="btn secondary delivery-dispatch-link" href={`/admin/dispatch?date=${date}`}>Mở điều phối</Link>
+      </div>
     </PageHead>
     <div className="kpis" style={{ marginBottom: 16 }}>
       <div className="kpi"><div className="label">Đơn trong ngày</div><div className="value">{summary.total}</div></div>
