@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { PAYMENT_METHOD, useStore } from "@/lib/store";
 import { dateLabel, dateTime, vnd } from "@/lib/format";
+import { api, loadToken } from "@/lib/api";
 import { Can, RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import LocationPicker from "@/components/LocationPicker";
@@ -23,12 +25,47 @@ function Detail() {
   const [infoRequest, setInfoRequest] = useState(null);
   const [loc, setLoc] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [qrPayment, setQrPayment] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState("");
+  const [clock, setClock] = useState(Date.now());
   const o = state.orders.find((x) => x.id === Number(id));
+  useEffect(() => {
+    if (!o?.serverId || o.source !== "COUNTER" || !["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID" || o.status === "CANCELLED") return;
+    let active = true;
+    setQrLoading(true);
+    api(`/api/orders/${o.serverId}/payos/counter`, { method: "POST", token: loadToken() })
+      .then((payment) => { if (active) { setQrPayment(payment); setQrError(""); } })
+      .catch((error) => { if (active) setQrError(error.message || "Không tạo được mã QR thanh toán."); })
+      .finally(() => { if (active) setQrLoading(false); });
+    return () => { active = false; };
+  }, [o?.serverId, o?.source, o?.payment.method, o?.payment.status, o?.status]);
+  useEffect(() => {
+    if (!o?.serverId || o.source !== "COUNTER" || !["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID" || o.status === "CANCELLED") return;
+    const timer = setInterval(() => actions.loadOrder(Number(id)), 10000);
+    return () => clearInterval(timer);
+  }, [id, o?.serverId, o?.source, o?.payment.method, o?.payment.status, o?.status, actions]);
+  useEffect(() => {
+    if (!qrPayment?.expiresAt) return;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [qrPayment?.expiresAt]);
   if (loading) return <AdminOrderDetailSkeleton />;
   if (failed || !o || !o.serverId) return <div className="panel"><Empty title="Không tìm thấy đơn" action={<Link className="btn" href="/admin/orders">Về danh sách</Link>} /></div>;
   const install = o.items.reduce((s, it) => s + (it.install || 0) * it.qty, 0);
   const canEditLoc = !["SCHEDULED", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(o.status);
   const canCancel = ["PENDING", "CONFIRMED", "READY", "SCHEDULED", "FAILED"].includes(o.status);
+  const paymentSeconds = qrPayment?.expiresAt ? Math.max(0, Math.ceil((new Date(qrPayment.expiresAt).getTime() - clock) / 1000)) : 0;
+  const refreshPaymentCode = async () => {
+    setQrLoading(true);
+    setQrError("");
+    try {
+      const payment = await api(`/api/orders/${o.serverId}/payos/counter`, { method: "POST", token: loadToken() });
+      setQrPayment(payment);
+      setClock(Date.now());
+    } catch (error) { setQrError(error.message || "Không tạo được mã QR thanh toán."); }
+    finally { setQrLoading(false); }
+  };
 
   return (
     <>
@@ -36,7 +73,7 @@ function Detail() {
       <PageHead title={`Đơn ${o.code}`} sub={`Đặt lúc ${dateTime(o.createdAt)}, giao ${dateLabel(o.deliveryDate).toLowerCase()} khung ${o.window.start}–${o.window.end}`}>
         <OrderBadge status={o.status} />
         <Can perm="order.confirm">
-          {o.payment.method === "BANK" && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
+          {["BANK", "PAYOS"].includes(o.payment.method) && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
           {o.status === "PENDING" && (o.payment.method !== "BANK" || o.payment.status === "PAID") && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
           {o.status === "CONFIRMED" && <button className="btn" onClick={() => actions.markReady([o.id])}>Đã chuẩn bị hàng</button>}
           {["PENDING", "CONFIRMED"].includes(o.status) && <button className="btn secondary" onClick={() => setInfoRequest("")}>Yêu cầu bổ sung</button>}
@@ -86,6 +123,21 @@ function Detail() {
         </div>
 
         <div className="stack">
+          {o.source === "COUNTER" && ["BANK", "PAYOS"].includes(o.payment.method) && o.payment.status !== "PAID" && o.status !== "CANCELLED" && (
+            <section className="panel panel-pad stack-sm">
+              <h3>Thanh toán chuyển khoản</h3>
+              {qrPayment?.qrCode && paymentSeconds > 0 ? <>
+                <p className="small muted">Quét mã QR để thanh toán <b>{vnd(o.total)}</b>. Mã còn hiệu lực {Math.floor(paymentSeconds / 60)}:{String(paymentSeconds % 60).padStart(2, "0")}.</p>
+                <div style={{ width: "fit-content", background: "#fff", padding: 12, borderRadius: 12, border: "1px solid var(--line, #dbe3ed)" }}><QRCodeSVG value={qrPayment.qrCode} size={220} title={`Mã QR thanh toán ${o.code}`} /></div>
+                {qrPayment.details && <div className="small stack-sm"><div>Ngân hàng: <b>{qrPayment.details.bankCode}</b></div><div>Số tài khoản: <b>{qrPayment.details.accountNumber}</b></div>{qrPayment.accountName && <div>Chủ tài khoản: <b>{qrPayment.accountName}</b></div>}<div>Nội dung: <b>{qrPayment.details.transferContent}</b></div></div>}
+                <a className="btn secondary" href={qrPayment.checkoutUrl} target="_blank" rel="noreferrer">Mở trang thanh toán PayOS</a>
+              </> : <>
+                <p className="small muted">{qrPayment?.expiresAt ? "Mã thanh toán đã hết hạn mà đơn chưa được thanh toán." : "Tạo mã QR để khách thanh toán đơn hàng."}</p>
+                <button className="btn" disabled={qrLoading} onClick={refreshPaymentCode}>{qrLoading ? "Đang tạo mã…" : "Tạo lại mã thanh toán"}</button>
+              </>}
+              {qrError && <div className="notice bad">{qrError}</div>}
+            </section>
+          )}
           <section className="panel panel-pad stack-sm small">
             <h3>Khách hàng</h3>
             <div><b>{o.customerName}</b></div>

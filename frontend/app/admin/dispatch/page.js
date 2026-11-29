@@ -103,9 +103,9 @@ function Dispatch() {
       setFailedOrders(nextFailed);
       setRoutes(nextRoutes);
       setMapRouteId((current) =>
-        current === "all" || nextRoutes.some((route) => route.id === current)
-          ? current
-          : nextRoutes[0]?.id ?? null
+        current === "all" ? current : Array.isArray(current)
+          ? current.filter((id) => nextRoutes.some((route) => route.id === id))
+          : nextRoutes.length ? "all" : null
       );
       setDrivers(nextDrivers);
       setVehicles(nextVehicles);
@@ -162,7 +162,7 @@ function Dispatch() {
     depot: route.depot,
     stops: route.stops.map((stop) => ({ lat: stop.lat, lng: stop.lng, seq: stop.sequence, label: stop.address })),
   }));
-  const visibleMapRoutes = mapRouteId === "all" ? mapRoutes : mapRoutes.filter((route) => route.id === mapRouteId);
+  const visibleMapRoutes = mapRouteId === "all" ? mapRoutes : mapRoutes.filter((route) => Array.isArray(mapRouteId) && mapRouteId.includes(route.id));
   const loose = located.map((order) => ({ lat: order.lat, lng: order.lng, label: order.code }));
 
   function changeOrder(route, index, direction) {
@@ -327,8 +327,9 @@ function Dispatch() {
               </button>
               <button
                 className="btn btn-tactile btn-glow"
+                disabled={mapChoice.length === 0}
                 onClick={() => {
-                  setMapRouteId(mapChoice);
+                  setMapRouteId(mapChoice.length === routes.length ? "all" : mapChoice);
                   setMapChoice(null);
                 }}
               >
@@ -338,19 +339,18 @@ function Dispatch() {
           }
         >
           <p className="small muted" style={{ marginBottom: 14 }}>
-            Chọn tuyến của xe để xem đường đi và các điểm giao.
+            Chọn một hoặc nhiều tuyến để xem đường đi và các điểm giao.
           </p>
-          <div className="dispatch-options" role="radiogroup" aria-label="Tuyến trên bản đồ">
+          <div className="dispatch-options" role="group" aria-label="Tuyến trên bản đồ">
             {routes.map((route, index) => (
               <label
-                className={`dispatch-option ${mapChoice === route.id ? "selected" : ""}`}
+                className={`dispatch-option ${mapChoice.includes(route.id) ? "selected" : ""}`}
                 key={route.id}
               >
                 <input
-                  type="radio"
-                  name="map-route-choice"
-                  checked={mapChoice === route.id}
-                  onChange={() => setMapChoice(route.id)}
+                  type="checkbox"
+                  checked={mapChoice.includes(route.id)}
+                  onChange={(event) => setMapChoice((current) => event.target.checked ? [...current, route.id] : current.filter((id) => id !== route.id))}
                 />
                 <span>
                   <b>{route.vehicle}</b>
@@ -364,12 +364,11 @@ function Dispatch() {
                 />
               </label>
             ))}
-            <label className={`dispatch-option ${mapChoice === "all" ? "selected" : ""}`}>
+            <label className={`dispatch-option ${mapChoice.length === routes.length ? "selected" : ""}`}>
               <input
-                type="radio"
-                name="map-route-choice"
-                checked={mapChoice === "all"}
-                onChange={() => setMapChoice("all")}
+                type="checkbox"
+                checked={mapChoice.length === routes.length}
+                onChange={(event) => setMapChoice(event.target.checked ? routes.map((route) => route.id) : [])}
               />
               <span>
                 <b>Tất cả tuyến</b>
@@ -967,12 +966,14 @@ function Dispatch() {
                 <button
                   type="button"
                   className="dispatch-assignment-button"
-                  onClick={() => setMapChoice(mapRouteId ?? routes[0].id)}
+                  onClick={() => setMapChoice(mapRouteId === "all" || mapRouteId === null ? routes.map((route) => route.id) : [...mapRouteId])}
                 >
                   <span>
                     {mapRouteId === "all"
                       ? "Tất cả tuyến"
-                      : mapRoutes.find((route) => route.id === mapRouteId)?.name || "Chọn tuyến"}
+                      : mapRouteId?.length === 1
+                        ? mapRoutes.find((route) => route.id === mapRouteId[0])?.name || "Chọn tuyến"
+                        : `${mapRouteId?.length || 0} tuyến đã chọn`}
                   </span>
                   <span aria-hidden="true">✎</span>
                 </button>

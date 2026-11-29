@@ -1,6 +1,7 @@
 "use client";
 
 import CancelOrderModal from "@/components/CancelOrderModal";
+import LocationPicker from "@/components/LocationPicker";
 
 import Link from "next/link";
 import { api, loadToken, resolveUrl } from "@/lib/api";
@@ -30,6 +31,7 @@ function Orders() {
   const [sel, setSel] = useState([]);
   const [page, setPage] = useState(1);
   const [cancelOrder, setCancelOrder] = useState(null);
+  const [locationOrder, setLocationOrder] = useState(null);
   const today = ymd();
 
   useEffect(() => { actions.loadOrders().then(ok => { setOrdersError(!ok); setOrdersLoading(false); }); }, []);
@@ -104,7 +106,7 @@ function Orders() {
                       <td>{o.customerName}<div className="tiny muted">{o.phone}</div></td>
                       <td className="nowrap">
                         {dateLabel(o.deliveryDate)}<div className="tiny muted">{o.window.start}–{o.window.end}</div>
-                        {o.lat == null && <div className="tiny" style={{ color: "var(--move)", fontWeight: 600 }}>Chưa có vị trí</div>}
+                        {(o.lat == null || o.lng == null) && <Can perm="order.edit_location"><button type="button" className="tiny ghost" style={{ color: "var(--move)", fontWeight: 600, padding: 0, border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setLocationOrder(o)} title="Thêm vị trí giao hàng">Chưa có vị trí</button></Can>}
                       </td>
                       <td className="small" style={{ maxWidth: 260 }}>{o.items.map((i) => i.name).join(", ")}</td>
                       <td className="num">{vnd(o.total)}<div className="tiny muted">{o.payment.method === "BANK" ? (o.payment.status === "PAID" ? "Đã chuyển khoản" : "Chờ chuyển khoản") : (o.payment.status === "PAID" ? "Đã thu tiền" : "COD")}</div></td>
@@ -136,6 +138,7 @@ function Orders() {
       </div>
 
       {cancelOrder && <CancelOrderModal order={cancelOrder} onClose={() => setCancelOrder(null)} />}
+      {locationOrder && <LocationPicker initial={{ lat: locationOrder.lat ?? "", lng: locationOrder.lng ?? "", address: locationOrder.address }} onClose={() => setLocationOrder(null)} onSelect={async (location) => { await actions.setOrderLocation(locationOrder.id, Number(location.lat), Number(location.lng), location.address || locationOrder.address); setLocationOrder(null); }} />}
     </>
   );
 }

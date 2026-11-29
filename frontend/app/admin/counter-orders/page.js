@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import LocationPicker from "@/components/LocationPicker";
 import { PageHead } from "@/components/AdminShell";
 import { RequirePerm } from "@/components/Guard";
-import { Field, Notice } from "@/components/ui";
+import { Field, Modal, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { addDays, vnd, ymd } from "@/lib/format";
 import { useStore } from "@/lib/store";
+import { Search, Package, X } from "lucide-react";
 
 const freshCounter = () => ({
   customerName: "",
@@ -22,6 +24,12 @@ const freshCounter = () => ({
   paymentMethod: "COUNTER_CASH",
   note: "",
 });
+
+const DELIVERY_WINDOWS = [
+  { id: "morning", label: "Buổi sáng", hint: "08:00–12:00", start: "08:00", end: "12:00" },
+  { id: "afternoon", label: "Buổi chiều", hint: "13:00–18:00", start: "13:00", end: "18:00" },
+  { id: "day", label: "Cả ngày", hint: "08:00–18:00", start: "08:00", end: "18:00" },
+];
 
 const FIELD_ID = {
   customerName: "counter-customer-name",
@@ -40,10 +48,17 @@ function minutes(value) {
 }
 
 function CounterOrders() {
+  const router = useRouter();
   const { state, actions, catalogStatus } = useStore();
   const [counter, setCounter] = useState(freshCounter);
   const [errors, setErrors] = useState({});
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategory, setProductCategory] = useState("ALL");
+  const [stockFilter, setStockFilter] = useState("AVAILABLE");
+  const [productSort, setProductSort] = useState("name");
+  const [windowPreset, setWindowPreset] = useState("day");
   const [bankAvailable, setBankAvailable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successOrder, setSuccessOrder] = useState(null);
@@ -53,6 +68,15 @@ function CounterOrders() {
   const quantity = Number(counter.quantity);
   const quantityOverStock = Boolean(product && quantity > product.stock);
   const phoneValue = counter.phone.trim().replace(/[\s()-]/g, "");
+  const categories = [...new Map(state.products.filter((item) => item.active).map((item) => [item.category, item.categoryName || item.category]).filter(([id]) => id)).entries()];
+  const selectableProducts = useMemo(() => {
+    const term = productSearch.trim().toLocaleLowerCase("vi");
+    return state.products.filter((item) => item.active)
+      .filter((item) => productCategory === "ALL" || String(item.category) === productCategory)
+      .filter((item) => stockFilter === "ALL" || (stockFilter === "AVAILABLE" ? Number(item.stock) > 0 : Number(item.stock) < 5))
+      .filter((item) => !term || [item.name, item.sku, item.brand, item.category].some((value) => String(value || "").toLocaleLowerCase("vi").includes(term)))
+      .sort((a, b) => productSort === "price-low" ? a.price - b.price : productSort === "price-high" ? b.price - a.price : String(a.name).localeCompare(String(b.name), "vi"));
+  }, [state.products, productSearch, productCategory, stockFilter, productSort]);
 
   useEffect(() => {
     let active = true;
@@ -132,9 +156,7 @@ function CounterOrders() {
       });
       if (order) {
         requestId.current = null;
-        setSuccessOrder(order);
-        setCounter(freshCounter());
-        setErrors({});
+        router.push(`/admin/orders/${order.id}`);
       }
     } finally {
       setSaving(false);
@@ -182,10 +204,10 @@ function CounterOrders() {
             </div>
 
             <Field label="Sản phẩm">
-              <select id={FIELD_ID.product} className="input" value={counter.productId} onChange={(event) => update("productId", event.target.value)} aria-invalid={Boolean(errors.product)} aria-describedby={errors.product ? "counter-product-error" : undefined}>
-                <option value="">Chọn sản phẩm</option>
-                {state.products.filter((item) => item.active).map((item) => <option key={item.id} value={item.id} disabled={item.stock < 1}>{item.name} · còn {item.stock}</option>)}
-              </select>
+              <button id={FIELD_ID.product} type="button" className="input counter-product-trigger" aria-invalid={Boolean(errors.product)} aria-describedby={errors.product ? "counter-product-error" : undefined} onClick={() => setProductModalOpen(true)}>
+                {product ? <span className="counter-product-selected"><img src={product.imageUrl || "/placeholder-product.png"} alt="" /><span><b>{product.name}</b><small>{product.sku || product.brand || "Sản phẩm"} · {vnd(product.price)} · còn {product.stock}</small></span></span> : <span className="muted">Chọn sản phẩm để thêm vào đơn</span>}
+                <Package size={18} aria-hidden="true" />
+              </button>
               {errors.product && <small id="counter-product-error" style={{ color: "var(--stop)" }}>{errors.product}</small>}
             </Field>
             <Field label="Số lượng" hint={product ? `Tồn hiện tại: ${product.stock} · Tối đa ${Math.min(product.stock, 20)} chiếc.` : "Chọn sản phẩm để xem tồn kho."}>
@@ -198,10 +220,11 @@ function CounterOrders() {
             </Field>
             <div className="field">
               <span>Khung giờ giao</span>
-              <div className="row" style={{ flexWrap: "nowrap" }}>
-                <input id={FIELD_ID.window} className="input" type="time" aria-label="Giờ bắt đầu" value={counter.start} onChange={(event) => update("start", event.target.value)} aria-invalid={Boolean(errors.window)} aria-describedby={errors.window ? "counter-window-error" : undefined} />
-                <span aria-hidden="true">đến</span>
-                <input className="input" type="time" aria-label="Giờ kết thúc" value={counter.end} onChange={(event) => update("end", event.target.value)} aria-invalid={Boolean(errors.window)} aria-describedby={errors.window ? "counter-window-error" : undefined} />
+              <div className="counter-window-options" role="radiogroup" aria-label="Chọn buổi giao hàng" aria-describedby={errors.window ? "counter-window-error" : undefined}>
+                {DELIVERY_WINDOWS.map((option) => <label key={option.id} className={`counter-window-option ${windowPreset === option.id ? "selected" : ""}`}>
+                  <input type="radio" name="counter-delivery-window" checked={windowPreset === option.id} onChange={() => { setWindowPreset(option.id); update("start", option.start); update("end", option.end); }} />
+                  <span><b>{option.label}</b><small>{option.hint}</small></span>
+                </label>)}
               </div>
               {errors.window && <small id="counter-window-error" style={{ color: "var(--stop)" }}>{errors.window}</small>}
             </div>
@@ -231,6 +254,18 @@ function CounterOrders() {
         </form>
       </div>
 
+      {productModalOpen && <Modal wide title="Chọn sản phẩm" onClose={() => setProductModalOpen(false)} footer={<><span className="small muted">{selectableProducts.length} sản phẩm phù hợp</span><button type="button" className="btn secondary" onClick={() => setProductModalOpen(false)}>Đóng</button></>}>
+        <div className="counter-product-tools">
+          <label className="counter-product-search"><Search size={18} aria-hidden="true" /><input autoFocus value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Tìm tên, mã hoặc hãng sản phẩm" aria-label="Tìm sản phẩm" />{productSearch && <button type="button" onClick={() => setProductSearch("")} aria-label="Xóa tìm kiếm"><X size={16} /></button>}</label>
+          <select className="input" value={productCategory} onChange={(event) => setProductCategory(event.target.value)} aria-label="Lọc danh mục"><option value="ALL">Tất cả danh mục</option>{categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+          <select className="input" value={stockFilter} onChange={(event) => setStockFilter(event.target.value)} aria-label="Lọc tồn kho"><option value="AVAILABLE">Còn hàng</option><option value="ALL">Mọi mức tồn kho</option><option value="LOW">Sắp hết (dưới 5)</option></select>
+          <select className="input" value={productSort} onChange={(event) => setProductSort(event.target.value)} aria-label="Sắp xếp sản phẩm"><option value="name">Tên A–Z</option><option value="price-low">Giá thấp đến cao</option><option value="price-high">Giá cao đến thấp</option></select>
+        </div>
+        <div className="counter-product-grid">{selectableProducts.map((item) => <button key={item.id} type="button" className={`counter-product-card ${Number(item.id) === Number(counter.productId) ? "selected" : ""}`} disabled={item.stock < 1} onClick={() => { update("productId", String(item.id)); setProductModalOpen(false); }}>
+          {item.imageUrl ? <img className="counter-product-image" src={item.imageUrl} alt={item.name} /> : <div className="counter-product-image counter-product-placeholder"><Package size={28} /></div>}
+          <span className="counter-product-info"><b>{item.name}</b><small>{item.brand || item.sku || ""}</small><small>{item.categoryName || item.category || ""}</small><strong>{vnd(item.price)}</strong><small className={item.stock < 5 ? "low-stock" : ""}>{item.stock > 0 ? `Còn ${item.stock} sản phẩm` : "Hết hàng"} · {item.volume ?? "—"} m³</small></span>
+        </button>)}{selectableProducts.length === 0 && <div className="counter-product-empty">Không tìm thấy sản phẩm phù hợp.</div>}</div>
+      </Modal>}
       {pickerOpen && <LocationPicker initial={counter} onClose={() => setPickerOpen(false)} onSelect={(location) => { setCounter((current) => ({ ...current, ...location, address: location.address || current.address })); setPickerOpen(false); setSuccessOrder(null); }} />}
     </>
   );

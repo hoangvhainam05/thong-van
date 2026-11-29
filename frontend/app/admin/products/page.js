@@ -308,6 +308,8 @@ function Products() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [stockFilter, setStockFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 30;
   const [edit, setEdit] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [token, setToken] = useState("");
@@ -328,6 +330,13 @@ function Products() {
     && (!query || [p.name, p.sku].some((value) => String(value || "").toLocaleLowerCase("vi").includes(query)))
     && (!statusFilter || (statusFilter === "active" ? p.active : !p.active))
     && (!stockFilter || (stockFilter === "out" ? Number(p.stock) === 0 : stockFilter === "low" ? Number(p.stock) > 0 && Number(p.stock) < 5 : Number(p.stock) >= 5)));
+
+  useEffect(() => {
+    setPage(1);
+  }, [q, cat, statusFilter, stockFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
+  const pageProducts = list.slice((page - 1) * pageSize, page * pageSize);
 
   useEffect(() => {
     const savedToken = loadToken();
@@ -525,8 +534,8 @@ function Products() {
       <div className="row" style={{ flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
         <select className="input" style={{ width: 190 }} aria-label="Lọc trạng thái bán" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">Mọi trạng thái</option><option value="active">Đang bán</option><option value="hidden">Đã ẩn</option></select>
         <select className="input" style={{ width: 190 }} aria-label="Lọc tồn kho" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)}><option value="">Mọi mức tồn kho</option><option value="out">Hết hàng</option><option value="low">Sắp hết (1–4)</option><option value="available">Còn hàng (từ 5)</option></select>
-        <button type="button" className="btn secondary" onClick={() => { setQ(""); setCat(""); setStatusFilter(""); setStockFilter(""); }}>Xóa bộ lọc</button>
-        <span className="small muted" aria-live="polite">Hiển thị {list.length} / {state.products.length} sản phẩm</span>
+        <button type="button" className="btn secondary" onClick={() => { setQ(""); setCat(""); setStatusFilter(""); setStockFilter(""); setPage(1); }}>Xóa bộ lọc</button>
+        <span className="small muted" aria-live="polite">Hiển thị {list.length === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, list.length)} / {list.length} sản phẩm</span>
       </div>
       {(connectionError || categoryError) && (
         <Notice
@@ -543,7 +552,7 @@ function Products() {
           <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th className="num">Giá nhập</th><th className="num">Giá bán</th><th className="num">Tồn kho</th><th className="num">Thể tích</th><th className="num">Lắp đặt</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody>
             {list.length === 0 && <tr><td colSpan={9} style={{ textAlign: "center" }}>Không tìm thấy sản phẩm phù hợp.</td></tr>}
-            {list.map((p) => (
+            {pageProducts.map((p) => (
               <tr key={p.id} style={{ opacity: p.active ? 1 : 0.55 }}>
                 <td>
                   <div className="row" style={{ flexWrap: "nowrap" }}>
@@ -601,6 +610,7 @@ function Products() {
         </table>
       </div>
 
+      {list.length > pageSize && <div className="row between" style={{ padding: "14px 4px" }}><span className="small muted">Trang {page} / {pageCount}</span><div className="row" style={{ gap: 8 }}><button className="btn secondary sm" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Trước</button><button className="btn secondary sm" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Sau</button></div></div>}
       {importRows && <Modal wide title="Nhập sản phẩm từ Excel" onClose={() => { if (!importing) { setImportRows(null); setImportError(""); } }} footer={<>
         <span className="tiny muted" style={{ marginRight: "auto" }}>{importing ? `Đang nhập ${importProgress}/${importTotal}…` : `${importRows.filter((row) => row.status === "ready").length} dòng hợp lệ · ${importRows.filter((row) => row.status === "error").length} dòng cần sửa · ${importRows.filter((row) => row.status === "success").length} đã nhập`}</span>
         <button className="btn secondary" disabled={importing} onClick={() => { setImportRows(null); setImportError(""); }}>Đóng</button>

@@ -93,6 +93,11 @@ export class OrdersController {
   @RequirePermission('order.track_own')
   checkout(@Param('orderId', ParseIntPipe) id: number, @Req() req: AuthRequest) { return this.payos.checkout(id, req.user.customerId); }
 
+  @Post(':orderId/payos/counter')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.view_all')
+  counterCheckout(@Param('orderId', ParseIntPipe) id: number) { return this.payos.counterCheckout(id); }
+
   @Post(':orderId/cancel')
   @UseGuards(AuthGuard)
   @RequirePermission('order.track_own')

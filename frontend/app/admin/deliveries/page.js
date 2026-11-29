@@ -38,8 +38,8 @@ function DeliveryManagement() {
     setLoading(true);
     setError("");
     Promise.all([
-      api(`/api/routes?route_date=${encodeURIComponent(date)}`, { token: loadToken() }),
-      api(`/api/orders?delivery_date=${encodeURIComponent(date)}`, { token: loadToken() }),
+      api(`/api/routes?${date === "ALL" ? "" : `route_date=${encodeURIComponent(date)}`}`, { token: loadToken() }),
+      api(`/api/orders?${date === "ALL" ? "" : `delivery_date=${encodeURIComponent(date)}`}`, { token: loadToken() }),
       api("/api/drivers", { token: loadToken() }),
     ]).then(([nextRoutes, nextOrders, nextDrivers]) => {
       if (!active) return;
@@ -68,7 +68,7 @@ function DeliveryManagement() {
       (shift === "ALL" || route?.shift === shift) &&
       (driverId === "ALL" || String(route?.driver_id) === driverId) &&
       (!term || haystack.includes(term))
-    ).sort((a, b) => (a.route?.route_date || date).localeCompare(b.route?.route_date || date) || (a.stop?.sequence || 999) - (b.stop?.sequence || 999) || String(a.order.code).localeCompare(String(b.order.code)));
+    ).sort((a, b) => (a.route?.route_date || (date === "ALL" ? "9999-12-31" : date)).localeCompare(b.route?.route_date || date) || (a.stop?.sequence || 999) - (b.stop?.sequence || 999) || String(a.order.code).localeCompare(String(b.order.code)));
   }, [orders, routes, orderStatus, routeStatus, shift, driverId, query, date]);
 
   const summary = useMemo(() => ({
@@ -82,11 +82,17 @@ function DeliveryManagement() {
   return <>
     <PageHead title="Quản lý giao hàng" sub="Theo dõi trạng thái giao từng đơn và tuyến giao theo ngày.">
       <div className="delivery-head-actions">
-        <div className="delivery-date-label"><span>Ngày giao</span><button type="button" className="input delivery-date-input delivery-date-trigger" onClick={() => setDatePickerOpen(true)} aria-label={`Chọn ngày giao, hiện tại ${date.split("-").reverse().join("/")}`}><span>{date.split("-").reverse().join("/")}</span><CalendarDays size={18} aria-hidden="true" /></button></div>
-        <Link className="btn secondary delivery-dispatch-link" href={`/admin/dispatch?date=${date}`}>Mở điều phối</Link>
+        <div className="delivery-date-label"><span>Ngày giao</span><button type="button" className="input delivery-date-input delivery-date-trigger" onClick={() => setDatePickerOpen(true)} aria-label={`Chọn ngày giao, hiện tại ${date === "ALL" ? "tất cả ngày" : date.split("-").reverse().join("/")}`}><span>{date === "ALL" ? "Tất cả ngày" : date.split("-").reverse().join("/")}</span><CalendarDays size={18} aria-hidden="true" /></button>
+          <div className="row" style={{ gap: 4, marginTop: 4 }}>
+            <button type="button" className={`btn sm ${date === "ALL" ? "" : "ghost"}`} onClick={() => setDate("ALL")}>Tất cả</button>
+            <button type="button" className={`btn sm ${date === ymd() ? "" : "ghost"}`} onClick={() => setDate(ymd())}>Hôm nay</button>
+            <button type="button" className={`btn sm ${date === (() => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); })() ? "" : "ghost"}`} onClick={() => { const d = new Date(); d.setDate(d.getDate() + 1); setDate(ymd(d)); }}>Ngày mai</button>
+          </div>
+        </div>
+        <Link className="btn secondary delivery-dispatch-link" href={date === "ALL" ? "/admin/dispatch" : `/admin/dispatch?date=${date}`}>Mở điều phối</Link>
       </div>
     </PageHead>
-    {datePickerOpen && <DatePickerModal value={date} onClose={() => setDatePickerOpen(false)} onApply={(nextDate) => { setDate(nextDate); setDatePickerOpen(false); }} />}
+    {datePickerOpen && date !== "ALL" && <DatePickerModal value={date} onClose={() => setDatePickerOpen(false)} onApply={(nextDate) => { setDate(nextDate); setDatePickerOpen(false); }} />}
     <div className="kpis" style={{ marginBottom: 16 }}>
       <div className="kpi"><div className="label">Đơn trong ngày</div><div className="value">{summary.total}</div></div>
       <div className="kpi"><div className="label">Đã được xếp tuyến</div><div className="value">{summary.assigned}</div><div className="tiny muted">Chưa đồng nghĩa đã giao</div></div>
