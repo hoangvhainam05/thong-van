@@ -38,9 +38,9 @@ function addDirectionArrows(L, map, coordinates, color, opacity) {
         const angle = Math.atan2(end.y - start.y, end.x - start.x) * 180 / Math.PI;
         const icon = L.divIcon({
           className: "route-direction-icon",
-          html: `<svg width="24" height="18" viewBox="0 0 24 18" style="transform:rotate(${angle}deg);opacity:${opacity}" aria-hidden="true"><path d="M1 2h6l6 7-6 7H1l6-7z M9 2h7l7 7-7 7H9l6-7z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
-          iconSize: [24, 18],
-          iconAnchor: [12, 9],
+          html: `<svg width="18" height="14" viewBox="0 0 24 18" style="transform:rotate(${angle}deg);opacity:${opacity}" aria-hidden="true"><path d="M1 2h6l6 7-6 7H1l6-7z M9 2h7l7 7-7 7H9l6-7z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+          iconSize: [18, 14],
+          iconAnchor: [9, 7],
         });
         L.marker(map.unproject(point), { icon, interactive: false, keyboard: false }).addTo(arrows);
         remaining += spacing;
