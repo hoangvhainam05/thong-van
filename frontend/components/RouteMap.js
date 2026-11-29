@@ -20,6 +20,38 @@ function pathDistanceKm(coordinates) {
   return coordinates.slice(1).reduce((sum, point, index) => sum + distanceKm(coordinates[index], point), 0);
 }
 
+function addDirectionArrows(L, map, coordinates, color, opacity) {
+  const arrows = L.layerGroup().addTo(map);
+  const draw = () => {
+    arrows.clearLayers();
+    const projected = coordinates.map((point) => map.project(point));
+    const spacing = 100;
+    let remaining = spacing / 2;
+    for (let i = 1; i < projected.length; i += 1) {
+      const start = projected[i - 1];
+      const end = projected[i];
+      const length = start.distanceTo(end);
+      if (!length) continue;
+      while (remaining <= length) {
+        const fraction = remaining / length;
+        const point = L.point(start.x + (end.x - start.x) * fraction, start.y + (end.y - start.y) * fraction);
+        const angle = Math.atan2(end.y - start.y, end.x - start.x) * 180 / Math.PI;
+        const icon = L.divIcon({
+          className: "route-direction-icon",
+          html: `<svg width="24" height="18" viewBox="0 0 24 18" style="transform:rotate(${angle}deg);opacity:${opacity}" aria-hidden="true"><path d="M1 2h6l6 7-6 7H1l6-7z M9 2h7l7 7-7 7H9l6-7z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+          iconSize: [24, 18],
+          iconAnchor: [12, 9],
+        });
+        L.marker(map.unproject(point), { icon, interactive: false, keyboard: false }).addTo(arrows);
+        remaining += spacing;
+      }
+      remaining -= length;
+    }
+  };
+  draw();
+  map.on("zoomend", draw);
+}
+
 function formatKm(km) {
   return `${km.toFixed(1).replace(".", ",")} km`;
 }
@@ -60,6 +92,7 @@ export default function RouteMap({ depot, routes = [], loose = [], height = 460,
           if (active && instance && Array.isArray(coordinates) && coordinates.length > 1) {
             L.polyline(coordinates, { color: "#fff", opacity: opacity * .9, weight: 8 }).addTo(instance);
             L.polyline(coordinates, { color, opacity, weight: 5 }).addTo(instance);
+            addDirectionArrows(L, instance, coordinates, color, opacity);
             setRouteDistances((current) => ({ ...current, [route.id]: pathDistanceKm(coordinates) }));
           }
         }).catch(() => {

@@ -8,7 +8,7 @@ import { dateLabel, num } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import RouteMap from "@/components/RouteMap";
-import { AdminRouteDetailSkeleton, Empty, Loading, RouteBadge } from "@/components/ui";
+import { AdminRouteDetailSkeleton, Empty, Loading, OrderBadge, RouteBadge } from "@/components/ui";
 
 function RouteDetail() {
   const { id } = useParams();
@@ -63,7 +63,7 @@ function RouteDetail() {
           <td>{stop.address}</td>
           <td>{stop.time_window}</td>
           <td>{new Date(stop.planned_arrival).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</td>
-          <td>{stop.order_status}</td>
+          <td><OrderBadge status={stop.order_status} /></td>
         </tr>)}</tbody>
       </table></div>
     </section>

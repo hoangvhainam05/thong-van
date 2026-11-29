@@ -1144,19 +1144,19 @@ function Dispatch() {
                       </span>
                     </div>
                     <div className="row" style={{ gap: 8 }}>
+                      <Link className="btn ghost sm btn-tactile" href={"/admin/routes/" + route.id}>
+                        Chi tiết
+                      </Link>
                       <button
                         type="button"
                         className="btn ghost sm btn-tactile"
+                        aria-label={collapsedRoutes[route.id] ? "Mở rộng tuyến" : "Thu gọn tuyến"}
                         aria-expanded={!collapsedRoutes[route.id]}
                         aria-controls={`route-body-${route.id}`}
                         onClick={() => setCollapsedRoutes((current) => ({ ...current, [route.id]: !current[route.id] }))}
                       >
                         {collapsedRoutes[route.id] ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
-                        {collapsedRoutes[route.id] ? "Mở rộng" : "Thu gọn"}
                       </button>
-                      <Link className="btn ghost sm btn-tactile" href={"/admin/routes/" + route.id}>
-                        Chi tiết
-                      </Link>
                       {can("route.optimize") && route.status === "DRAFT" && (
                         <button
                           className="btn secondary sm btn-tactile"

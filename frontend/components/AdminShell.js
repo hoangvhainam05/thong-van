@@ -149,7 +149,7 @@ function Frame({ children }) {
           );
         })}
 
-        <div className="admin-sidebar-theme sidebar-foot-actions" style={{ marginTop: "auto", padding: "12px 14px 4px" }}>
+        <div className="admin-sidebar-theme sidebar-foot-actions" style={{ padding: "12px 14px 4px" }}>
           <div className="tiny muted" style={{ marginBottom: 6, fontWeight: 600 }}>Giao diện:</div>
           <ThemeToggle variant="segmented" />
         </div>
