@@ -20,6 +20,7 @@ function Orders() {
   const router = useRouter();
   const { state, can, actions } = useStore();
   const params = useSearchParams();
+  const expressOnly = params.get("delivery") === "express";
   const [supportRequests, setSupportRequests] = useState([]), [supportError, setSupportError] = useState('');
   useEffect(() => { api('/api/orders/payment-support', { token: loadToken() }).then(setSupportRequests).catch(e => setSupportError(e.message)); }, []);
   async function showSupportImage(id) {
@@ -27,8 +28,9 @@ function Orders() {
   }
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState(false);
-  const [tab, setTab] = useState(params.get("status") || "ALL");
+  const [tab, setTab] = useState(params.get("status") || (expressOnly ? "PENDING" : "ALL"));
   const [day, setDay] = useState("all");
+  const [region, setRegion] = useState("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState([]);
   const [page, setPage] = useState(1);
@@ -37,9 +39,12 @@ function Orders() {
   const today = ymd();
 
   useEffect(() => { actions.loadOrders().then(ok => { setOrdersError(!ok); setOrdersLoading(false); }); }, []);
+  useEffect(() => { setTab(expressOnly ? "PENDING" : (params.get("status") || "ALL")); setPage(1); setSel([]); }, [expressOnly, params]);
 
   const base = useMemo(() => {
     let l = [...state.orders];
+    if (expressOnly) l = l.filter((o) => o.deliveryType === "EXPRESS");
+    if (region !== "all") l = l.filter((o) => o.deliveryRegion === region);
     if (day === "today") l = l.filter((o) => o.deliveryDate === today);
     if (day === "tomorrow") l = l.filter((o) => o.deliveryDate === addDays(today, 1));
     if (day === "upcoming") l = l.filter((o) => o.deliveryDate >= today);
@@ -48,21 +53,24 @@ function Orders() {
       l = l.filter((o) => o.code.toLowerCase().includes(k) || o.customerName.toLowerCase().includes(k) || o.phone.includes(k) || o.address.toLowerCase().includes(k));
     }
     return l.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [state.orders, day, q, today]);
+  }, [state.orders, day, q, today, expressOnly, region]);
 
   const list = tab === "ALL" ? base : tab === "NOLOC" ? base.filter((o) => o.lat == null && !["CANCELLED", "DELIVERED"].includes(o.status)) : base.filter((o) => o.status === tab);
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
   const shown = list.slice((page - 1) * PAGE, page * PAGE);
   const count = (st) => base.filter((o) => o.status === st).length;
   const selected = list.filter((o) => sel.includes(o.id));
+  const canConfirm = (o) => o.status === "PENDING" && (!["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID") && (o.deliveryRegion !== "OUTSIDE" || o.externalShippingStatus === "APPROVED");
+  const confirmable = selected.filter(canConfirm);
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   if (ordersLoading) return <AdminTableSkeleton title="Đơn hàng" />;
   if (ordersError) return <div className="notice bad">Không tải được đơn từ máy chủ. Vui lòng tải lại trang.</div>;
   return (
     <>
-      <PageHead title="Đơn hàng" sub="Xác nhận đơn, chuẩn bị hàng và theo dõi tình trạng giao.">
+      <PageHead title={expressOnly ? "Đơn hàng hỏa tốc" : "Đơn hàng"} sub="Xác nhận đơn, chuẩn bị hàng và theo dõi tình trạng giao.">
         <input className="input" style={{ width: 260 }} placeholder="Tìm mã đơn, tên, SĐT, địa chỉ" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Tìm đơn" />
+        <select className="input" aria-label="Khu vực giao hàng" value={region} onChange={(e) => { setRegion(e.target.value); setPage(1); }}><option value="all">Tất cả khu vực</option><option value="LOCAL">Trong tỉnh</option><option value="OUTSIDE">Ngoài tỉnh</option></select>
         <Seg value={day} onChange={(v) => { setDay(v); setPage(1); }} items={[
           { value: "all", label: "Tất cả ngày" }, { value: "today", label: "Hôm nay" },
           { value: "tomorrow", label: "Ngày mai" }, { value: "upcoming", label: "Sắp giao" },
@@ -82,7 +90,7 @@ function Orders() {
           <div className="row" style={{ padding: "10px 16px", background: "var(--road-soft)", borderBottom: "1px solid var(--line)" }}>
             <b className="small">Đã chọn {selected.length} đơn</b>
             <Can perm="order.confirm">
-              <button className="btn sm" disabled={!selected.some((o) => o.status === "PENDING" && (o.payment.method !== "BANK" || o.payment.status === "PAID"))} onClick={() => { actions.confirmOrders(selected.map((o) => o.id)); setSel([]); }}>Xác nhận</button>
+              <button className="btn sm" disabled={!confirmable.length} onClick={() => { actions.confirmOrders(confirmable.map((o) => o.id)); setSel([]); }}>Xác nhận {confirmable.length ? `(${confirmable.length})` : ""}</button>
               <button className="btn sm secondary" disabled={!selected.some((o) => o.status === "CONFIRMED")} onClick={() => { actions.markReady(selected.map((o) => o.id)); setSel([]); }}>Đã chuẩn bị hàng</button>
             </Can>
             <button className="btn ghost sm" onClick={() => setSel([])}>Bỏ chọn</button>
@@ -126,12 +134,14 @@ function Orders() {
                         {(o.lat == null || o.lng == null) && <Can perm="order.edit_location"><button type="button" className="tiny ghost" style={{ color: "var(--move)", fontWeight: 600, padding: 0, border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setLocationOrder(o)} title="Thêm vị trí giao hàng">Chưa có vị trí</button></Can>}
                       </td>
                       <td className="small" style={{ maxWidth: 260 }}>{o.items.map((i) => i.name).join(", ")}</td>
-                      <td className="num">{vnd(o.total)}<div className="tiny muted">{o.payment.method === "BANK" ? (o.payment.status === "PAID" ? "Đã chuyển khoản" : "Chờ chuyển khoản") : (o.payment.status === "PAID" ? "Đã thu tiền" : "COD")}</div></td>
+                      <td className="num">{vnd(o.total)}<div className="tiny muted">{o.payment.method === "BANK" ? (o.payment.status === "PAID" ? "Đã chuyển khoản" : "Chờ chuyển khoản") : o.payment.method === "PAYOS" ? (o.payment.status === "PAID" ? "Đã thanh toán PayOS" : "Chờ PayOS xác nhận") : (o.payment.status === "PAID" ? "Đã thu tiền" : "COD")}</div></td>
                       <td><OrderBadge status={o.status} />{o.routeId && <div className="tiny muted" style={{ marginTop: 4 }}>Tuyến {o.routeId}, điểm {o.sequence}</div>}</td>
                       <td className="nowrap">
                         <Can perm="order.confirm">
-                          {o.status === "PENDING" && (o.payment.method !== "BANK" || o.payment.status === "PAID") && <button className="btn sm" onClick={() => actions.confirmOrders([o.id])}>Xác nhận</button>}
-                          {o.status === "PENDING" && o.payment.method === "BANK" && o.payment.status === "PENDING" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Đối soát</Link>}
+                          {canConfirm(o) && <button className="btn sm" onClick={() => actions.confirmOrders([o.id])}>Xác nhận</button>}
+                          {o.status === "PENDING" && o.payment.method === "BANK" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Đối soát</Link>}
+                          {o.status === "PENDING" && o.payment.method === "PAYOS" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Xem PayOS</Link>}
+                          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="tiny muted">Chờ khách xác nhận phí</span>}
                           {o.status === "CONFIRMED" && <button className="btn sm secondary" onClick={() => actions.markReady([o.id])}>Sẵn sàng</button>}
                         </Can>
                         <Can perm="order.cancel">{["PENDING", "CONFIRMED", "READY", "SCHEDULED", "FAILED"].includes(o.status) && <button className="btn ghost sm" onClick={() => setCancelOrder(o)}>Huỷ đơn</button>}</Can>

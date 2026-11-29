@@ -74,6 +74,14 @@ export class Order {
   @Column({ name: 'warehouse_id', type: 'int', nullable: true }) warehouseId!: number | null;
   @Column({ name: 'delivery_distance_km', type: 'decimal', precision: 9, scale: 3, nullable: true }) deliveryDistanceKm!: string | null;
   @Column({ name: 'delivery_type', type: 'enum', enum: ['STANDARD', 'EXPRESS'], default: 'STANDARD' }) deliveryType!: 'STANDARD' | 'EXPRESS';
+  @Column({ name: 'delivery_region', type: 'enum', enum: ['LOCAL', 'OUTSIDE'], default: 'LOCAL' }) deliveryRegion!: 'LOCAL' | 'OUTSIDE';
+  @Column({ name: 'external_shipping_status', type: 'enum', enum: ['AWAITING_QUOTE', 'AWAITING_CUSTOMER', 'AWAITING_PAYMENT', 'APPROVED'], nullable: true }) externalShippingStatus!: 'AWAITING_QUOTE' | 'AWAITING_CUSTOMER' | 'AWAITING_PAYMENT' | 'APPROVED' | null;
+  @Column({ name: 'external_carrier', type: 'varchar', length: 120, nullable: true }) externalCarrier!: string | null;
+  @Column({ name: 'external_tracking_code', type: 'varchar', length: 120, nullable: true }) externalTrackingCode!: string | null;
+  @Column({ name: 'external_delivery_estimate', type: 'varchar', length: 255, nullable: true }) externalDeliveryEstimate!: string | null;
+  @Column({ name: 'external_staff_note', type: 'varchar', length: 1000, nullable: true }) externalStaffNote!: string | null;
+  @Column({ name: 'external_quote_version', type: 'int', default: 0 }) externalQuoteVersion!: number;
+  @Column({ name: 'external_quote_accepted_at', type: 'datetime', nullable: true }) externalQuoteAcceptedAt!: Date | null;
   @Column({ name: 'length_cm', type: 'decimal', precision: 8, scale: 2, nullable: true }) packageLengthCm!: string | null;
   @Column({ name: 'width_cm', type: 'decimal', precision: 8, scale: 2, nullable: true }) packageWidthCm!: string | null;
   @Column({ name: 'height_cm', type: 'decimal', precision: 8, scale: 2, nullable: true }) packageHeightCm!: string | null;

@@ -22,7 +22,7 @@ describe('ProductsService', () => {
         active: true,
       }]),
     };
-    const service = new ProductsService(repository as never);
+    const service = new ProductsService(repository as never, {} as never, {} as never, {} as never);
 
     await expect(service.list()).resolves.toEqual([{
       id: 2,
@@ -45,6 +45,9 @@ describe('ProductsService', () => {
       active: true,
       rating: 0,
       sold: 0,
+      specifications: {},
+      specificationRows: [],
+      specificationsSource: null,
     }]);
     expect(repository.find).toHaveBeenCalledWith(expect.objectContaining({
       where: { active: true },
@@ -59,7 +62,7 @@ describe('ProductsService', () => {
       create: jest.fn((values) => values),
       save: jest.fn(async (product) => ({ ...product, id: 11 })),
     };
-    const service = new ProductsService(repository as never);
+    const service = new ProductsService(repository as never, {} as never, {} as never, {} as never);
 
     const created = await service.create({
       name: 'Máy giặt',

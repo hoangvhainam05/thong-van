@@ -45,6 +45,22 @@ export class OrderItemInDto {
   quantity = 1;
 }
 
+export class ExternalShippingQuoteDto {
+  @IsInt() @Min(0) @Max(100000000) shipping_fee!: number;
+  @IsString() @MinLength(1) @MaxLength(120) carrier!: string;
+  @IsString() @MinLength(1) @MaxLength(120) tracking_code!: string;
+  @IsString() @MinLength(1) @MaxLength(255) delivery_estimate!: string;
+  @IsOptional() @IsString() @MaxLength(1000) staff_note?: string;
+}
+
+export class ExternalQuoteAcceptanceDto {
+  @IsInt() @Min(1) version!: number;
+}
+
+export class ExternalPaymentMethodDto {
+  @IsIn(['COD', 'PAYOS']) method!: 'COD' | 'PAYOS';
+}
+
 export class CreateOrderDto {
   @IsOptional()
   @IsEnum(DeliveryType)

@@ -227,8 +227,11 @@ Với cơ sở dữ liệu đã có, chạy `database/migrations/018_product_ima
 - Chạy `database/migrations/023_persistent_auth_sessions.sql` nếu cơ sở dữ liệu chưa có migration này, sau đó chạy `database/migrations/024_distance_shipping_bands.sql` để thêm cấu hình cước theo quãng đường.
 - Chạy `database/migrations/025_vehicle_driver.sql` để tạo bảng liên kết tài xế và phương tiện `vehicle_driver`.
 - Chạy `database/migrations/030_route_delivery_shifts.sql` để thêm ca vào tuyến và cho phép dùng lại xe/tài xế ở ca còn lại trong cùng ngày.
+- Chạy `database/migrations/040_out_of_province_orders.sql` trên cơ sở dữ liệu hiện có trước khi cập nhật backend; cơ sở dữ liệu mới lấy các cột này từ `database/schema.sql`.
 - Cước checkout dùng quãng đường đường bộ: mặc định miễn phí đến 20 km, 150.000₫ đến 30 km, rồi tăng 50.000₫ mỗi 10 km. Có thể chỉnh năm ngưỡng và mức phí trong Cài đặt hệ thống; mỗi lần đổi cước sẽ tăng phiên bản và ghi snapshot vào `shipping_rate_history`.
 - Cấu hình `ORS_API_KEY` và tọa độ kho để lấy quãng đường đường bộ. Thể tích và trọng lượng sản phẩm vẫn dùng để kiểm tra sức chứa xe và điều kiện hỏa tốc; chúng không cộng vào cước giao hàng.
+- Giao thường sớm nhất từ ngày mai. Hỏa tốc chỉ nhận trong ca từ giờ mở ca đến trước giờ kết ca; ETA có thể vượt giờ kết ca. Đơn ngoài tỉnh được nhận theo tồn kho nhưng chờ nhân viên tạo vận đơn ngoài và nhập phí.
+- Cấu hình `GEOAPIFY_API_KEY` để so sánh tỉnh của kho duy nhất với tỉnh tại tọa độ giao; nếu không xác định được tỉnh, báo giá dừng thay vì mặc định nội tỉnh. Đơn ngoài tỉnh COD chỉ được xử lý sau khi khách xác nhận phí qua trang đơn hàng. Với PayOS, nhân viên nhập phí xong thì hệ thống tạo link QR 30 phút và gửi email tiền hàng, phí ship, tổng tiền cùng liên kết mở QR.
 
 
 ### Thanh toán PayOS
@@ -240,6 +243,8 @@ Trong trang quản lý PayOS, đăng ký webhook HTTPS công khai trỏ đến `
 Các cơ sở dữ liệu đã có cần chạy thêm `database/migrations/028_payment_support.sql` để lưu yêu cầu hỗ trợ và ảnh đính kèm. Ảnh chỉ được truy cập qua API yêu cầu quyền xem đơn; ảnh tối đa 3 MB.
 
 Trước khi cập nhật backend có trường hết hạn thanh toán PayOS, chạy `database/migrations/029_payos_expiration.sql` trên cơ sở dữ liệu đã có. Migration thêm `orders.payos_expires_at`; nếu thiếu cột này, các API đọc đơn hàng và tuyến có thể trả lỗi máy chủ nội bộ. Cơ sở dữ liệu mới tạo từ `database/schema.sql` đã có cột này.
+
+Đơn PayOS ngoài tỉnh tự hủy sau 30 phút nếu chưa thanh toán. Không cần Vercel Pro: MySQL Event Scheduler chạy thủ tục `cancel_expired_external_payos_orders` mỗi phút, hủy đơn hết hạn, ghi lịch sử và hoàn tồn kho đã giữ. Với cơ sở dữ liệu hiện có, chạy `database/migrations/041_payos_db_expiry_scheduler.sql` bằng tài khoản có quyền `CREATE ROUTINE` và `EVENT`. Máy chủ MySQL phải bật `event_scheduler=ON`; có thể kiểm tra bằng `SHOW VARIABLES LIKE 'event_scheduler'`. `docker-compose.yml` đã bật thiết lập này cho MySQL local. Trên MySQL managed, bật Event Scheduler trong cấu hình DB; nếu nhà cung cấp không hỗ trợ, cần một scheduler bên ngoài để gọi API cron. WebSocket chỉ đẩy thay đổi lên màn hình nhân viên khi có kết nối, không làm nhiệm vụ chạy nền.
 
 Chạy `database/migrations/032_product_rating_sales.sql` trên cơ sở dữ liệu hiện có để thêm và điền điểm đánh giá/lượt mua đã lưu cho toàn bộ sản phẩm. Cơ sở dữ liệu mới tạo từ `database/schema.sql` đã có hai cột này; `database/seed.sql` cũng gán số liệu cho sản phẩm mẫu.
 

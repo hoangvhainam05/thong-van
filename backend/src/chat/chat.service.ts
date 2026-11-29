@@ -8,13 +8,15 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { AuthService, Principal } from '../auth/auth.service';
 
 type ChatMessage = { id: number; customerId: number; senderId: number; senderRole: string; senderName: string; body: string; sentAt: string; editedAt?: string | null; attachmentUrl?: string | null };
-type ChatClient = { socket: WebSocket; user: Principal; customerId: number | null };
+type ChatClient = { socket: WebSocket; user: Principal; customerId: number | null; ordersSubscribed: boolean };
 type ChatImage = { buffer: Buffer; size: number; mimetype: string };
 const STAFF = new Set(['ADMIN', 'MANAGER', 'SALES']);
 
 @Injectable()
 export class ChatService {
   private readonly sockets = new Set<ChatClient>();
+  private orderHistoryCursor: number | null = null;
+  private orderPollTimer?: ReturnType<typeof setInterval>;
   constructor(@InjectDataSource() private readonly db: DataSource, private readonly auth: AuthService, private readonly config: ConfigService) {}
 
   private requireStaff(user: Principal) {
@@ -198,11 +200,11 @@ export class ChatService {
       void this.auth.authenticate(token).then((user) => {
         if (user.role !== 'CUSTOMER' && !STAFF.has(user.role)) throw new ForbiddenException();
         wss.handleUpgrade(request, socket, head, (ws) => {
-          const client = { socket: ws, user, customerId: user.role === 'CUSTOMER' ? user.customerId : null };
+          const client = { socket: ws, user, customerId: user.role === 'CUSTOMER' ? user.customerId : null, ordersSubscribed: false };
           this.sockets.add(client);
           ws.on('message', (raw) => void this.onSocketMessage(client, raw.toString()));
-          ws.on('close', () => this.sockets.delete(client));
-          ws.on('error', () => this.sockets.delete(client));
+          ws.on('close', () => { this.sockets.delete(client); this.stopOrderPollingIfUnused(); });
+          ws.on('error', () => { this.sockets.delete(client); this.stopOrderPollingIfUnused(); });
           ws.send(JSON.stringify({ type: 'ready' }));
         });
       }).catch(() => { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); });
@@ -213,7 +215,13 @@ export class ChatService {
     try {
       if (raw.length > 5000) return;
       const event = JSON.parse(raw) as { type?: string; customerId?: number; body?: string };
-      if (event.type === 'subscribe' && STAFF.has(client.user.role) && Number.isInteger(event.customerId) && event.customerId! > 0) {
+      if (event.type === 'subscribe_orders' && client.user.permissions.includes('order.view_all')) {
+        client.ordersSubscribed = true;
+        this.startOrderPolling();
+        client.socket.send(JSON.stringify({ type: 'orders_subscribed' }));
+      } else if (event.type === 'subscribe_orders') {
+        throw new ForbiddenException('Tài khoản không có quyền xem đơn hàng.');
+      } else if (event.type === 'subscribe' && STAFF.has(client.user.role) && Number.isInteger(event.customerId) && event.customerId! > 0) {
         client.customerId = event.customerId!;
         client.socket.send(JSON.stringify({ type: 'subscribed', customerId: client.customerId }));
       } else if (event.type === 'send') {
@@ -229,5 +237,44 @@ export class ChatService {
   private broadcast(customerId: number, event: unknown) {
     const payload = JSON.stringify(event);
     for (const client of this.sockets) if (client.customerId === customerId && client.socket.readyState === WebSocket.OPEN) client.socket.send(payload);
+  }
+
+  broadcastOrdersChanged(orderId?: number) {
+    const payload = JSON.stringify({ type: 'orders_changed', ...(orderId ? { orderId } : {}) });
+    for (const client of this.sockets) {
+      if (client.ordersSubscribed && client.user.permissions.includes('order.view_all') && client.socket.readyState === WebSocket.OPEN) client.socket.send(payload);
+    }
+    void this.refreshOrderHistoryCursor();
+  }
+
+  private startOrderPolling() {
+    if (this.orderPollTimer) return;
+    void this.refreshOrderHistoryCursor();
+    this.orderPollTimer = setInterval(() => {
+      void this.db.query('SELECT COALESCE(MAX(id),0) latest FROM order_history').then((rows: Array<{ latest: number | string }>) => {
+        const latest = Number(rows[0]?.latest || 0);
+        if (this.orderHistoryCursor !== null && latest > this.orderHistoryCursor) {
+          this.orderHistoryCursor = latest;
+          this.broadcastOrdersChanged();
+        } else if (this.orderHistoryCursor === null) {
+          this.orderHistoryCursor = latest;
+        }
+      }).catch(() => {});
+    }, 5000);
+    this.orderPollTimer.unref?.();
+  }
+
+  private async refreshOrderHistoryCursor() {
+    try {
+      const rows: Array<{ latest: number | string }> = await this.db.query('SELECT COALESCE(MAX(id),0) latest FROM order_history');
+      this.orderHistoryCursor = Number(rows[0]?.latest || 0);
+    } catch {}
+  }
+
+  private stopOrderPollingIfUnused() {
+    if ([...this.sockets].some(client => client.ordersSubscribed)) return;
+    if (this.orderPollTimer) clearInterval(this.orderPollTimer);
+    this.orderPollTimer = undefined;
+    this.orderHistoryCursor = null;
   }
 }

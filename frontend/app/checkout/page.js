@@ -100,7 +100,7 @@ function Checkout() {
   const onAddressBlur = () => {
     setTimeout(() => setSuggestions([]), 250);
   };
-  const [date, setDate] = useState(ymd());
+  const [date, setDate] = useState(() => addDays(ymd(), 1));
   const [win, setWin] = useState("day");
   const defaultWindowFallback = useRef(false);
   const [deliveryType, setDeliveryType] = useState("STANDARD");
@@ -189,16 +189,12 @@ function Checkout() {
     }
   }, [deliveryType, shippingQuote?.deliveryWindowDate, date]);
 
-  const etaClock = shippingQuote?.estimatedArrivalAt
-    ? new Date(shippingQuote.estimatedArrivalAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    : "";
   const expressDescription = quoteLoading
     ? "Đang tính thời gian nhận hàng theo địa chỉ và kiện hàng…"
     : shippingQuote?.expressEligibility?.eligible
-      ? `Nhận hàng dự kiến sau ${shippingQuote.estimatedDeliveryMinutes} phút, khoảng ${etaClock}. Nhận đơn đến trước 16:00.`
-      : shippingQuote?.expressEligibility?.reasons?.join(" ") || "Chọn địa chỉ và ghim vị trí để xem ETA hỏa tốc. Nhận đơn đến trước 16:00.";
-  const vietnamHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
-  const earliestStandardDate = vietnamHour >= 12 ? addDays(ymd(), 1) : ymd();
+      ? "Giao ngay, dự kiến nhận hàng trong khoảng 1–2 tiếng."
+      : shippingQuote?.expressEligibility?.reasons?.join(" ") || "Chọn địa chỉ và ghim vị trí để kiểm tra giao hỏa tốc.";
+  const earliestStandardDate = addDays(ymd(), 1);
   const isSelectedWindowTooEarly = (window) => deliveryType === "STANDARD" && date === ymd() && window.start && window.start < "13:00";
 
   useEffect(() => {
@@ -222,7 +218,7 @@ function Checkout() {
   if (!paymentModal && !lines.length) return <div className="panel"><Empty title="Chưa chọn sản phẩm để thanh toán" action={<Link href="/cart" className="btn">Quay lại giỏ hàng</Link>} /></div>;
   const subtotal = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
   const paymentChoice = pay === "BANK" ? (payosAvailable ? "PAYOS" : "COD") : pay;
-  const days = Array.from({ length: 7 }, (_, i) => addDays(ymd(), i));
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ymd(), i + 1));
 
   const submit = async () => {
     if (submitting) return;
@@ -250,6 +246,7 @@ function Checkout() {
       }
     }
     if (!paymentChoice) return setError("Vui lòng chọn phương thức thanh toán.");
+    if (shippingQuote?.deliveryRegion === "OUTSIDE" && !["COD", "PAYOS"].includes(paymentChoice)) return setError("Đơn ngoài tỉnh chỉ hỗ trợ COD hoặc PayOS.");
     if (!shippingQuote?.quoteAvailable || quoteLoading) {
       return setError(shippingQuote?.reasons?.join(" ") || "Đang tính phí giao hàng. Vui lòng đợi báo giá chính xác.");
     }
@@ -291,7 +288,7 @@ function Checkout() {
       try {
         confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
       } catch {}
-      if (paymentChoice === "PAYOS") {
+      if (paymentChoice === "PAYOS" && order.deliveryRegion !== "OUTSIDE") {
         try {
           const result = await api(`/api/orders/${order.serverId}/payos`, { method: "POST", token: loadToken() });
           setPaymentModal({ ...result, orderId: order.serverId, code: order.code, total: subtotal + (shippingQuote?.shippingBreakdown?.totalFee || 0), expiresAt: result.expiresAt || new Date(Date.now() + 15 * 60 * 1000).toISOString() });
@@ -306,12 +303,12 @@ function Checkout() {
 
   return (
     <>
-      {paymentModal && <Modal title="Thông tin thanh toán" onClose={() => { setPaymentModal(null); router.push(`/account/orders/${paymentModal.orderId}?new=1`); }} footer={<><button className="btn secondary" onClick={() => { setPaymentModal(null); router.push(`/account/orders/${paymentModal.orderId}?new=1`); }}>Xem chi tiết đơn</button>{paymentModal.checkoutUrl && <a className="btn" href={paymentModal.checkoutUrl} target="_blank" rel="noreferrer">Mở PayOS</a>}</>}>
+      {paymentModal && <Modal title="Thông tin thanh toán" onClose={() => { setPaymentModal(null); router.push(`/account/orders/${paymentModal.orderId}?new=1`); }} footer={<><button className="btn secondary" onClick={() => { setPaymentModal(null); router.push(`/account/orders/${paymentModal.orderId}?new=1`); }}>Xem chi tiết đơn</button>{paymentSeconds > 0 && paymentModal.checkoutUrl && <a className="btn" href={paymentModal.checkoutUrl} target="_blank" rel="noreferrer">Mở PayOS</a>}</>}>
         <div className="stack" style={{ alignItems: "center", textAlign: "center" }}>
           <b>Đơn {paymentModal.code} đang chờ thanh toán · {vnd(paymentModal.total)}</b>
-          {paymentModal.qrCode && <div style={{ background: "#fff", padding: 12 }}><QRCodeSVG value={paymentModal.qrCode} size={220} title="Mã QR thanh toán PayOS" /></div>}
-          {paymentModal.details && <div className="stack-sm small" style={{ textAlign: "left", width: "100%" }}><div>Ngân hàng: <b>{paymentModal.details.bankCode}</b></div><div>Số tài khoản: <b>{paymentModal.details.accountNumber}</b></div>{paymentModal.accountName && <div>Chủ tài khoản: <b>{paymentModal.accountName}</b></div>}<div>Nội dung: <b>{paymentModal.details.transferContent}</b></div></div>}
-          <div className={paymentSeconds ? "notice warn" : "notice bad"}>{paymentSeconds ? `Mã QR còn hiệu lực ${Math.floor(paymentSeconds / 60)}:${String(paymentSeconds % 60).padStart(2, "0")}` : "Mã QR đã hết hạn. Mở chi tiết đơn để tạo mã mới."}</div>
+          {paymentSeconds > 0 && paymentModal.qrCode && <div style={{ background: "#fff", padding: 12 }}><QRCodeSVG value={paymentModal.qrCode} size={220} title="Mã QR thanh toán PayOS" /></div>}
+          {paymentSeconds > 0 && paymentModal.details && <div className="stack-sm small" style={{ textAlign: "left", width: "100%" }}><div>Ngân hàng: <b>{paymentModal.details.bankCode}</b></div><div>Số tài khoản: <b>{paymentModal.details.accountNumber}</b></div>{paymentModal.accountName && <div>Chủ tài khoản: <b>{paymentModal.accountName}</b></div>}<div>Nội dung: <b>{paymentModal.details.transferContent}</b></div></div>}
+          <div className={paymentSeconds ? "notice warn" : "notice bad"}>{paymentSeconds ? `Mã QR còn hiệu lực ${Math.floor(paymentSeconds / 60)}:${String(paymentSeconds % 60).padStart(2, "0")}` : "Mã QR đã hết hạn. Liên hệ cửa hàng nếu bạn đã chuyển tiền."}</div>
           <p className="small muted">Đơn chỉ được xác nhận thanh toán sau khi PayOS báo đã nhận tiền.</p>
         </div>
       </Modal>}
@@ -526,7 +523,7 @@ function Checkout() {
                 {days.map((d) => (
                   <button key={d} type="button" role="radio" aria-checked={date === d} className={`btn sm ${date === d ? "" : "secondary"}`} disabled={d < earliestStandardDate || (!!shippingQuote?.deliveryWindowDate && d < shippingQuote.deliveryWindowDate)} onClick={() => setDate(d)}>{d <= addDays(ymd(), 1) ? dateLabel(d) : `${new Date(d + "T00:00").toLocaleDateString("vi-VN", { weekday: "short" })} ${d.slice(8)}/${d.slice(5, 7)}`}</button>
                 ))}
-              </div> : <div className="notice">Hỏa tốc giao trong ngày, theo ETA hiển thị ở phương thức giao hàng.</div>}
+              </div> : <div className="notice">Giao ngay, dự kiến nhận hàng trong khoảng 1–2 tiếng.</div>}
               {deliveryType === "STANDARD" && <div className="choice" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
                 {WINDOWS.map((w) => (
                   <label key={w.id} aria-disabled={!!isSelectedWindowTooEarly(w)} style={isSelectedWindowTooEarly(w) ? { opacity: 0.5 } : undefined}>
@@ -546,11 +543,11 @@ function Checkout() {
                 {Object.entries(PAYMENT_METHOD).filter(([k]) => !["EWALLET", "COUNTER_CASH"].includes(k) && k !== "BANK" && (k !== "PAYOS" || payosAvailable)).map(([k, label]) => (
                   <label key={k}>
                     <input type="radio" name="pay" checked={paymentChoice === k} onChange={() => setPay(k)} />
-                    <span><b>{label}</b><br /><span className="small muted">{k === "COD" ? "Trả cho tài xế khi nhận và kiểm tra hàng" : k === "PAYOS" ? "Quét mã QR để thanh toán sau khi đặt hàng" : "Tạo đơn chờ chuyển khoản; nhân viên xác nhận sau khi đối soát"}</span></span>
+                    <span><b>{label}</b><br /><span className="small muted">{k === "COD" ? "Trả cho tài xế khi nhận và kiểm tra hàng" : k === "PAYOS" ? (shippingQuote?.deliveryRegion === "OUTSIDE" ? "Cửa hàng sẽ nhập phí ship và gửi mã QR qua email sau khi tạo vận đơn" : "Quét mã QR để thanh toán sau khi đặt hàng") : "Tạo đơn chờ chuyển khoản; nhân viên xác nhận sau khi đối soát"}</span></span>
                   </label>
                 ))}
               </div>
-              {paymentChoice === "PAYOS" && <p className="tiny muted" style={{ marginTop: 10 }}>Sau khi đặt hàng, bạn có thể thanh toán qua PayOS.</p>}
+          {paymentChoice === "PAYOS" && <p className="tiny muted" style={{ marginTop: 10 }}>{shippingQuote?.deliveryRegion === "OUTSIDE" ? "Đơn sẽ chờ cửa hàng nhập phí vận chuyển. Bạn sẽ nhận email có tổng tiền và liên kết mở mã QR PayOS, hiệu lực 30 phút." : "Sau khi đặt hàng, bạn có thể thanh toán qua PayOS."}</p>}
             </div>
           </section>
         </div>
@@ -572,15 +569,15 @@ function Checkout() {
               <div className="row between"><span className="muted">Trọng lượng kiện hàng</span><span>{shippingQuote.weightKg} kg · {shippingQuote.packageCount} kiện</span></div>
               <div className="row between"><span className="muted">Thời gian lắp đặt dự kiến</span><span>{shippingQuote.estimatedInstallationMinutes > 0 ? formatDuration(shippingQuote.estimatedInstallationMinutes) : "Không cần lắp đặt"}</span></div>
               <div className="divider" />
-              <div className="row between"><span className="muted">Cước theo quãng đường thực tế</span><span>{vnd(shippingQuote.shippingBreakdown.distanceFee)}</span></div>
+              {shippingQuote.deliveryRegion !== "OUTSIDE" && <div className="row between"><span className="muted">Cước theo quãng đường thực tế</span><span>{vnd(shippingQuote.shippingBreakdown.distanceFee)}</span></div>}
               {deliveryType === "EXPRESS" && <div className="row between"><span className="muted">Phụ phí giao hỏa tốc</span><span>{vnd(shippingQuote.shippingBreakdown.expressFee || 0)}</span></div>}
             </>}
-            <div className="row between"><b>Phí giao hàng</b><span>{quoteLoading ? "Đang tính…" : shippingQuote?.quoteAvailable ? vnd(shippingQuote.shippingBreakdown.totalFee) : "Chưa báo giá"}</span></div>
+            <div className="row between"><b>Phí giao hàng</b><span>{quoteLoading ? "Đang tính…" : shippingQuote?.deliveryRegion === "OUTSIDE" ? "Nhân viên sẽ báo phí để bạn xác nhận" : shippingQuote?.quoteAvailable ? vnd(shippingQuote.shippingBreakdown.totalFee) : "Chưa báo giá"}</span></div>
           </div>
-          <div className="row between"><b>Tổng cộng</b><span className="price" style={{ fontSize: 22 }}>{vnd(subtotal + (shippingQuote?.shippingBreakdown?.totalFee || 0))}</span></div>
+          <div className="row between"><b>{shippingQuote?.deliveryRegion === "OUTSIDE" ? "Tiền hàng (chưa gồm phí giao)" : "Tổng cộng"}</b><span className="price" style={{ fontSize: 22 }}>{vnd(subtotal + (shippingQuote?.shippingBreakdown?.totalFee || 0))}</span></div>
           {error && <div className="notice bad" role="alert">{error}</div>}
           <button className="btn lg block btn-glow" disabled={submitting} onClick={submit}>
-            {submitting ? "Đang tạo đơn…" : paymentChoice === "COD" ? "Đặt hàng ngay" : "Thanh toán ngay"}
+            {submitting ? "Đang tạo đơn…" : paymentChoice === "PAYOS" && shippingQuote?.deliveryRegion !== "OUTSIDE" ? "Thanh toán ngay" : paymentChoice === "PAYOS" ? "Đặt hàng chờ báo phí" : "Đặt hàng ngay"}
           </button>
         </aside>
       </div>

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { IncomingMessage, ServerResponse } from 'node:http';
+import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -9,7 +9,6 @@ import { HttpExceptionFilter } from './common/http-exception.filter';
 import { ChatService } from './chat/chat.service';
 
 async function bootstrap() {
-  const port = Number(process.env.PORT || 8000);
   try {
     const app = await NestFactory.create(AppModule, { abortOnError: false });
     const config = app.get(ConfigService);
@@ -31,13 +30,8 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, swaggerDoc);
     SwaggerModule.setup('api/docs', app, swaggerDoc);
 
-    if (process.env.VERCEL) {
-      await app.init();
-    } else {
-      await app.listen(port);
-      app.get(ChatService).attach(app.getHttpServer());
-      console.log(`[Bootstrap] NestJS running successfully on port ${port}`);
-    }
+    app.get(ChatService).attach(server);
+    await app.init();
     return app.getHttpAdapter().getInstance();
   } catch (err: any) {
     console.error('[Bootstrap Critical Error]:', err);
@@ -46,16 +40,17 @@ async function bootstrap() {
 }
 
 let application: ReturnType<typeof bootstrap> | undefined;
-export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  try {
-    application ??= bootstrap();
-    const expressApp = await application;
-    expressApp(req, res);
-  } catch {
+const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+  application ??= bootstrap();
+  void application.then((expressApp) => expressApp(req, res)).catch(() => {
     application = undefined;
     res.statusCode = 503;
     res.end('Backend unavailable');
-  }
-}
+  });
+});
 
-if (!process.env.VERCEL) void bootstrap();
+application = bootstrap();
+void application.catch(() => { application = undefined; });
+if (!process.env.VERCEL) server.listen(Number(process.env.PORT || 8000), () => console.log(`[Bootstrap] NestJS running successfully on port ${Number(process.env.PORT || 8000)}`));
+
+export default server;

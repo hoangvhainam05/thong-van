@@ -34,6 +34,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
   const [paymentError, setPaymentError] = useState("");
   const [paymentLink, setPaymentLink] = useState(null);
   const [paymentSeconds, setPaymentSeconds] = useState(0);
+  const externalPayosReady = tracking.delivery_region !== "OUTSIDE" || tracking.external_shipping_status === "AWAITING_PAYMENT";
 
   async function loadPayment() {
     setPaymentBusy(true);
@@ -52,12 +53,13 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
     if (
       paymentRequest &&
       tracking.payment_method === "PAYOS" &&
+      externalPayosReady &&
       tracking.payment_status !== "PAID" &&
       tracking.status !== "CANCELLED"
     ) {
       loadPayment();
     }
-  }, [tracking.code, tracking.payment_method, tracking.payment_status, tracking.status]);
+  }, [tracking.code, tracking.payment_method, tracking.payment_status, tracking.status, tracking.external_shipping_status, externalPayosReady]);
 
   useEffect(() => {
     if (!paymentLink?.expiresAt) return undefined;
@@ -416,6 +418,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
 
         {paymentRequest &&
           ["PAYOS", "BANK_TRANSFER"].includes(tracking.payment_method) &&
+          externalPayosReady &&
           tracking.payment_status !== "PAID" &&
           tracking.status !== "CANCELLED" && (
             <section className="panel panel-pad stack-sm">
@@ -431,7 +434,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                 </>
               )}
               {paymentBusy && <p className="small muted">Đang tạo mã thanh toán…</p>}
-              {paymentLink?.qrCode && (
+              {paymentLink?.qrCode && (!paymentLink.expiresAt || paymentSeconds > 0) && (
                 <>
                   <p className="small muted">
                     Quét mã bằng ứng dụng ngân hàng để thanh toán {vnd(tracking.total)}.
@@ -448,17 +451,16 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                     <QRCodeSVG value={paymentLink.qrCode} size={200} title="Mã QR thanh toán PayOS" />
                   </div>
                   {paymentLink.expiresAt && (
-                    <div className={paymentSeconds ? "notice warn" : "notice bad"}>
-                      {paymentSeconds
-                        ? `Mã QR còn hiệu lực ${Math.floor(paymentSeconds / 60)}:${String(
+                    <div className="notice warn">
+                      {`Mã QR còn hiệu lực ${Math.floor(paymentSeconds / 60)}:${String(
                             paymentSeconds % 60
-                          ).padStart(2, "0")}`
-                        : "Mã QR đã hết hạn. Tạo mã mới để tiếp tục thanh toán."}
+                          ).padStart(2, "0")}`}
                     </div>
                   )}
                 </>
               )}
-              {paymentLink?.details && (
+              {paymentLink?.expiresAt && paymentSeconds <= 0 && <div className="notice bad">Mã thanh toán đã hết hạn. Vui lòng liên hệ cửa hàng nếu bạn đã chuyển tiền.</div>}
+              {paymentLink?.details && (!paymentLink.expiresAt || paymentSeconds > 0) && (
                 <div className="stack-sm small">
                   <div>
                     Ngân hàng: <b>{paymentLink.details.bankCode}</b>
@@ -480,7 +482,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
                   <p className="muted">Nhập đúng số tiền và nội dung để hệ thống đối soát tự động.</p>
                 </div>
               )}
-              {paymentLink?.checkoutUrl && (
+              {paymentLink?.checkoutUrl && (!paymentLink.expiresAt || paymentSeconds > 0) && (
                 <a
                   className="btn secondary btn-tactile"
                   href={paymentLink.checkoutUrl}
@@ -503,6 +505,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
 
         {paymentRequest &&
           ["PAYOS", "BANK_TRANSFER"].includes(tracking.payment_method) &&
+          externalPayosReady &&
           tracking.payment_status !== "PAID" && (
             <PaymentSupport orderId={tracking.id || paymentRequest.path.split("/")[3]} />
           )}

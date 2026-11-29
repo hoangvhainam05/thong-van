@@ -15,13 +15,24 @@ function setup(products = [product()], route: { distanceKm: number; travelMinute
   const vehicleRepo = { find: jest.fn(async () => [{ capacityM3: '5', capacityKg: '1000', active: true, deliveryType: 'EXPRESS' }]) };
   const settingsRepo = { findOne: jest.fn(async () => null) };
   const roadMatrix = { getDrivingRoute: jest.fn(async () => route) };
-  const service = new ShippingQuoteService(productRepo as any, warehouseRepo as any, vehicleRepo as any, settingsRepo as any, roadMatrix as any);
-  return { service, productRepo, warehouseRepo, vehicleRepo, settingsRepo, roadMatrix };
+  const provinces = { compare: jest.fn(async () => ({ sameProvince: true })) };
+  const service = new ShippingQuoteService(productRepo as any, warehouseRepo as any, vehicleRepo as any, settingsRepo as any, roadMatrix as any, provinces as any);
+  return { service, productRepo, warehouseRepo, vehicleRepo, settingsRepo, roadMatrix, provinces };
 }
 
 const input = { lat: 10.9, lng: 106.7, delivery_type: 'EXPRESS' as const, items: [{ product_id: 1, quantity: 1 }] };
 
 describe('ShippingQuoteService', () => {
+  test('accepts an outside-province order without assigning a local route or charging a provisional fee', async () => {
+    const { service, provinces, roadMatrix } = setup();
+    provinces.compare.mockResolvedValue({ sameProvince: false });
+    const quote = await service.quote({ ...input, delivery_type: 'STANDARD' });
+    expect(quote.quoteAvailable).toBe(true);
+    expect(quote.deliveryRegion).toBe('OUTSIDE');
+    expect(quote.shippingBreakdown?.totalFee).toBe(0);
+    expect(quote.expressEligibility.eligible).toBe(false);
+    expect(roadMatrix.getDrivingRoute).not.toHaveBeenCalled();
+  });
   test('calculates a server quote from the road route and configured package dimensions', async () => {
     const { service } = setup();
     const quote = await service.quote(input, new Date('2026-11-07T02:00:00Z'));

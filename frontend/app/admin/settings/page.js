@@ -149,13 +149,9 @@ function Settings() {
           <section className="panel panel-pad stack-sm">
             <h3 className="section-title">Điều kiện giao hỏa tốc</h3>
             <p className="small muted">Phụ phí hỏa tốc = đơn giá mỗi km × quãng đường thực tế, cộng vào cước giao hàng thông thường.</p>
-            <p className="small muted">Giới hạn kiểm tra lại bằng thời gian backend và số liệu tuyến đường, kiện hàng, tồn kho, sức chứa xe.</p>
+            <p className="small muted">Nhận đơn từ đầu ca đến trước giờ kết thúc ca. Kiểm tra tồn kho và sức chứa của xe hỏa tốc.</p>
             <div className="grid-2">
               <label className="field"><span>Phụ phí giao hỏa tốc (₫/km)</span><input type="number" className="input" min="0" step="1" required value={form.shipping_express_fee} onChange={(e) => setForm({ ...form, shipping_express_fee: e.target.value })} /></label>
-              <label className="field"><span>Ngừng nhận hỏa tốc (HH:mm, không bao gồm giờ này)</span><input type="text" className="input" pattern="^([01]\d|2[0-3]):[0-5]\d$" value={form.express_cutoff_time} onChange={(e) => setForm({ ...form, express_cutoff_time: e.target.value })} /></label>
-              <label className="field"><span>Thời gian tối đa (phút)</span><input type="number" className="input" min="1" max="1440" value={form.express_max_minutes} onChange={(e) => setForm({ ...form, express_max_minutes: e.target.value })} /></label>
-              <label className="field"><span>Khoảng cách tối đa (km)</span><input type="number" className="input" min="0.1" step="0.1" value={form.express_max_distance_km} onChange={(e) => setForm({ ...form, express_max_distance_km: e.target.value })} /></label>
-              <label className="field"><span>Trọng lượng tối đa (kg)</span><input type="number" className="input" min="0.001" step="0.1" placeholder="Để trống nếu chưa giới hạn" value={form.express_max_weight_kg} onChange={(e) => setForm({ ...form, express_max_weight_kg: e.target.value })} /></label>
             </div>
           </section>
 

@@ -1,7 +1,37 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { Customer, CustomerAddress, Order, OrderHistoryEvent, OrderItem, OrderStatus, Product, RouteStatus, SystemSetting } from '../database/entities';
 import { localParts } from './shipping-calculation';
+
+describe('outside-province shipping confirmation', () => {
+  function externalSetup() {
+    const order: any = { id: 1, customerId: 7, status: OrderStatus.PENDING, deliveryRegion: 'OUTSIDE', paymentMethod: 'COD', paymentStatus: 'UNPAID', subtotal: '5000000', externalQuoteVersion: 0, payosOrderCode: null };
+    const repo = { findOne: jest.fn(async ({ where }: any) => where.customerId !== undefined && where.customerId !== order.customerId ? null : order), save: jest.fn(async (value) => value) };
+    const manager = { getRepository: () => repo };
+    const service = new OrdersService({} as any, {} as any, {} as any, {} as any, { transaction: (fn: any) => fn(manager) } as any, {} as any);
+    jest.spyOn(service as any, 'findOne').mockResolvedValue(order);
+    jest.spyOn(service as any, 'toOut').mockImplementation(async (value: any) => value);
+    return { order, repo, service };
+  }
+  const quote = { shipping_fee: 300000, carrier: 'GHTK', tracking_code: 'GHTK123', delivery_estimate: '3 ngày' };
+  it('requires confirmation of the latest quote by the owner', async () => {
+    const { order, service } = externalSetup();
+    await service.setExternalQuote(1, quote);
+    expect(order.total).toBe('5300000');
+    expect(order.externalShippingStatus).toBe('AWAITING_CUSTOMER');
+    await service.setExternalQuote(1, { ...quote, shipping_fee: 350000 });
+    await expect(service.acceptExternalQuote(1, 7, 1)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.acceptExternalQuote(1, 8, 2)).rejects.toBeInstanceOf(NotFoundException);
+    await service.acceptExternalQuote(1, 7, 2);
+    expect(order.total).toBe('5350000');
+    expect(order.externalShippingStatus).toBe('APPROVED');
+  });
+  it('does not allow changing a quote after a payment link exists', async () => {
+    const { order, service } = externalSetup();
+    order.payosOrderCode = '123';
+    await expect(service.setExternalQuote(1, quote)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
 
 function setup(status: OrderStatus, routeStatus = RouteStatus.LOCKED) {
   const order = { id: 1, status, paymentStatus: 'PAID', clientRequestId: null };

@@ -32,7 +32,32 @@ function Detail() {
   const [editDetails, setEditDetails] = useState(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState("");
+  const [externalForm, setExternalForm] = useState({ shipping_fee: "", carrier: "", tracking_code: "", delivery_estimate: "", staff_note: "" });
+  const [externalError, setExternalError] = useState("");
+  const [externalMessage, setExternalMessage] = useState("");
+  const [externalBusy, setExternalBusy] = useState(false);
+  async function saveExternalQuote(event) {
+    event.preventDefault(); setExternalBusy(true); setExternalError(""); setExternalMessage("");
+    try {
+      const result = await api(`/api/orders/${id}/external-shipping`, { method: "PATCH", token: loadToken(), body: { ...externalForm, shipping_fee: Number(externalForm.shipping_fee) } });
+      await actions.loadOrder(Number(id));
+      setExternalMessage(result.external_quote_email_status === "sent" ? (result.payment_method === "PAYOS" ? "Đã lưu phí, tạo mã QR PayOS và gửi email thanh toán cho khách." : "Đã lưu và gửi email báo phí cho khách.") : "Đã lưu báo phí nhưng chưa gửi được email. Vui lòng liên hệ khách để xác nhận.");
+    } catch (error) { setExternalError(error.message); } finally { setExternalBusy(false); }
+  }
+  async function changeExternalPayment(method) {
+    setExternalError(""); setExternalMessage(""); setExternalBusy(true);
+    try {
+      const result = await api(`/api/orders/${id}/external-payment-method/staff`, { method: "PATCH", token: loadToken(), body: { method } });
+      await actions.loadOrder(Number(id));
+      const methodLabel = method === "PAYOS" ? "PayOS" : "COD";
+      setExternalMessage(result.payment ? (result.payment.emailStatus === "sent" ? `Đã đổi sang ${methodLabel}, tạo mã QR và gửi email cho khách.` : `Đã đổi sang ${methodLabel}, nhưng chưa gửi được email QR. Liên hệ khách để báo.`) : `Đã đổi sang ${methodLabel}. Khách cần xác nhận phí vận chuyển trước khi thanh toán.`);
+    } catch (error) { setExternalError(error.message); } finally { setExternalBusy(false); }
+  }
   const o = state.orders.find((x) => x.id === Number(id));
+  useEffect(() => {
+    if (!o?.externalCarrier) return;
+    setExternalForm({ shipping_fee: String(o.shippingFee ?? ""), carrier: o.externalCarrier, tracking_code: o.externalTrackingCode, delivery_estimate: o.externalDeliveryEstimate, staff_note: o.externalStaffNote || "" });
+  }, [o?.serverId, o?.externalCarrier, o?.externalTrackingCode, o?.externalDeliveryEstimate]);
   useEffect(() => {
     if (!o?.serverId || o.source !== "COUNTER" || !["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID" || o.status === "CANCELLED") return;
     let active = true;
@@ -58,6 +83,7 @@ function Detail() {
   const install = o.items.reduce((s, it) => s + (it.install || 0) * it.qty, 0);
   const canEditLoc = !["SCHEDULED", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(o.status);
   const canCancel = ["PENDING", "CONFIRMED", "READY", "SCHEDULED", "FAILED"].includes(o.status);
+  const canConfirmOrder = o.status === "PENDING" && (!["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID") && (o.deliveryRegion !== "OUTSIDE" || o.externalShippingStatus === "APPROVED");
   const paymentSeconds = qrPayment?.expiresAt ? Math.max(0, Math.ceil((new Date(qrPayment.expiresAt).getTime() - clock) / 1000)) : 0;
   const refreshPaymentCode = async () => {
     setQrLoading(true);
@@ -101,8 +127,9 @@ function Detail() {
         <OrderBadge status={o.status} />
         <Can perm="order.confirm">
           {["PENDING", "CONFIRMED", "READY"].includes(o.status) && !o.routeId && <button className="btn secondary" onClick={() => { setEditError(""); setEditDetails({ customerName: o.recipientName || o.customerName, phone: o.recipientPhone || o.phone, address: o.address, deliveryDate: o.deliveryDate, start: o.window.start, end: o.window.end, note: o.note || "" }); }}>Sửa thông tin đơn</button>}
-          {["BANK", "PAYOS"].includes(o.payment.method) && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
-          {o.status === "PENDING" && (o.payment.method !== "BANK" || o.payment.status === "PAID") && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
+          {o.payment.method === "BANK" && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
+          {canConfirmOrder && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
+          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="small muted">Đang chờ khách xác nhận phí vận chuyển</span>}
           {o.status === "CONFIRMED" && <button className="btn" onClick={() => actions.markReady([o.id])}>Đã chuẩn bị hàng</button>}
           {["PENDING", "CONFIRMED"].includes(o.status) && <button className="btn secondary" onClick={() => setInfoRequest("")}>Yêu cầu bổ sung</button>}
         </Can>
@@ -113,6 +140,20 @@ function Detail() {
 
       <div className="grid-3">
         <div className="stack">
+          {o.deliveryRegion === "OUTSIDE" && <section className="panel panel-pad stack-sm">
+            <h3>Vận chuyển ngoài tỉnh</h3>
+            <p className="small muted">Nhập thông tin từ đơn vị vận chuyển; khách cần xác nhận phí trước khi xử lý đơn.</p>
+            {o.externalCarrier && <p className="small">{o.externalCarrier} · {o.externalTrackingCode} · {vnd(o.shippingFee)} · {o.externalDeliveryEstimate}</p>}
+            {o.status === "PENDING" && o.payment.status !== "PAID" && o.externalCarrier && <Can perm="order.confirm"><div className="row"><span className="small muted">Thanh toán: {o.payment.method === "PAYOS" ? "PayOS" : "COD"}</span><button type="button" className="btn secondary sm" disabled={externalBusy} onClick={() => changeExternalPayment(o.payment.method === "PAYOS" ? "COD" : "PAYOS")}>Đổi sang {o.payment.method === "PAYOS" ? "COD" : "PayOS"}</button></div></Can>}
+            {o.status === "PENDING" && o.payment.status !== "PAID" && !(o.payment.method === "PAYOS" && o.externalShippingStatus === "AWAITING_PAYMENT") && <Can perm="order.confirm"><form className="stack-sm" onSubmit={saveExternalQuote}>
+              <label className="field"><span>Phí giao hàng (₫)</span><input className="input" type="number" min="0" step="1" required value={externalForm.shipping_fee} onChange={(e) => setExternalForm({ ...externalForm, shipping_fee: e.target.value })} /></label>
+              <label className="field"><span>Đơn vị vận chuyển</span><input className="input" required maxLength={120} value={externalForm.carrier} onChange={(e) => setExternalForm({ ...externalForm, carrier: e.target.value })} /></label>
+              <label className="field"><span>Mã vận đơn</span><input className="input" required maxLength={120} value={externalForm.tracking_code} onChange={(e) => setExternalForm({ ...externalForm, tracking_code: e.target.value })} /></label>
+              <label className="field"><span>Thời gian giao dự kiến</span><input className="input" required maxLength={255} value={externalForm.delivery_estimate} onChange={(e) => setExternalForm({ ...externalForm, delivery_estimate: e.target.value })} /></label>
+              <label className="field"><span>Ghi chú gửi khách</span><textarea className="input" maxLength={1000} value={externalForm.staff_note} onChange={(e) => setExternalForm({ ...externalForm, staff_note: e.target.value })} /></label>
+              {externalError && <div className="notice bad">{externalError}</div>}{externalMessage && <div className="notice">{externalMessage}</div>}<button className="btn" disabled={externalBusy}>{externalBusy ? "Đang lưu…" : "Lưu báo phí"}</button>
+            </form></Can>}
+          </section>}
           <section className="panel">
             <div className="panel-head"><h3>Sản phẩm</h3><span className="small muted">Lắp đặt dự kiến {install} phút</span></div>
             <div className="table-wrap">
@@ -178,6 +219,7 @@ function Detail() {
           </section>
           <section className="panel panel-pad">
             <h3 style={{ marginBottom: 14 }}>Lịch sử</h3>
+            {o.history.filter((event) => event.note?.startsWith("CẢNH BÁO ĐỐI SOÁT PayOS")).map((event, index) => <div className="notice bad" key={`payment-alert-${index}`} style={{ marginBottom: 10 }}><b>Cần đối soát PayOS</b><div className="small">{event.note}</div><div className="tiny muted">{dateTime(event.at)}</div></div>)}
             <OrderTimeline order={o} showActor />
           </section>
         </div>

@@ -21,30 +21,12 @@ describe('express delivery operating rules (Asia/Ho_Chi_Minh)', () => {
   test('accepts an express order at 08:00', () => expect(eligibleAt('2026-11-07T01:00:00Z').eligible).toBe(true));
   test('accepts an express order at 12:00', () => expect(eligibleAt('2026-11-07T05:00:00Z').eligible).toBe(true));
   test('accepts a feasible express order at 15:59', () => expect(eligibleAt('2026-11-07T08:59:00Z').eligible).toBe(true));
-  test('rejects express orders at 16:00 and later', () => {
-    expect(eligibleAt('2026-11-07T09:00:00Z').reasons.join(' ')).toContain('16:00');
-    expect(eligibleAt('2026-11-07T09:30:00Z').eligible).toBe(false);
+  test('accepts until the end of the shift, even if arrival is after it', () => {
+    expect(eligibleAt('2026-11-07T10:55:00Z', { durationMinutes: 50 }).eligible).toBe(true);
+    expect(eligibleAt('2026-11-07T11:00:00Z').eligible).toBe(false);
   });
-  test('accepts arrival exactly at 18:00 when the 300-minute deadline is also met', () => {
-    expect(eligibleAt('2026-11-07T06:00:00Z', { durationMinutes: 300 }).eligible).toBe(true);
-  });
-  test('rejects arrival after 18:00', () => {
-    expect(eligibleAt('2026-11-07T06:01:00Z', { durationMinutes: 300 }).eligible).toBe(false);
-  });
-  test('accepts a 300-minute ETA and rejects 301 minutes', () => {
-    expect(eligibleAt('2026-11-07T05:00:00Z', { durationMinutes: 300 }).eligible).toBe(true);
-    expect(eligibleAt('2026-11-07T05:00:00Z', { durationMinutes: 301 }).reasons.join(' ')).toContain('300 phút');
-  });
-  test('accepts 10 km and rejects any distance above 10 km', () => {
-    expect(eligibleAt('2026-11-07T05:00:00Z', { distanceKm: 10 }).eligible).toBe(true);
-    expect(eligibleAt('2026-11-07T05:00:00Z', { distanceKm: 10.001 }).eligible).toBe(false);
-  });
-  test('volume does not impose an express delivery limit when a suitable vehicle is available', () => {
-    expect(eligibleAt('2026-11-07T05:00:00Z', { volumeM3: 10 }).eligible).toBe(true);
-  });
-  test('enforces configured weight limits only when an admin sets one', () => {
-    expect(eligibleAt('2026-11-07T05:00:00Z', { weightKg: 500 }).eligible).toBe(true);
-    expect(eligibleAt('2026-11-07T05:00:00Z', { weightKg: 51, rules: { ...rules, expressMaxWeightKg: 50 } }).eligible).toBe(false);
+  test('uses vehicle capacity rather than separate weight or distance limits', () => {
+    expect(eligibleAt('2026-11-07T05:00:00Z', { distanceKm: 20, weightKg: 500 }).eligible).toBe(true);
   });
   test('rejects when stock or suitable vehicle capacity is unavailable', () => {
     expect(eligibleAt('2026-11-07T05:00:00Z', { hasStock: false }).eligible).toBe(false);
@@ -85,8 +67,8 @@ describe('shipping price and standard ETA', () => {
   test('moves orders from noon to the next day', () => {
     expect(standardArrivalAt(new Date('2026-11-07T05:00:00Z'), 60, rules).toISOString()).toBe('2026-11-08T02:00:00.000Z');
   });
-  test('starts ordinary delivery in the afternoon for a morning order', () => {
+  test('starts ordinary delivery the following day for a morning order', () => {
     const arrival = standardArrivalAt(new Date('2026-11-07T00:00:00Z'), 60, rules); // accepted 07:00 local
-    expect(arrival.toISOString()).toBe('2026-11-07T07:00:00.000Z'); // 14:00 local
+    expect(arrival.toISOString()).toBe('2026-11-08T02:00:00.000Z');
   });
 });

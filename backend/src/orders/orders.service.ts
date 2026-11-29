@@ -4,10 +4,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, FindOptionsRelations, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { Customer, CustomerAddress, DeliveryRoute, DeliveryStop, Order, OrderHistoryEvent, OrderHistoryEventType, OrderItem, OrderStatus, PaymentStatus, Product, RouteStatus, SystemSetting, Warehouse } from '../database/entities';
-import { CreateOrderDto, DeliveryType, LocationUpdateDto, OrderDetailsUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
+import { CreateOrderDto, DeliveryType, ExternalShippingQuoteDto, LocationUpdateDto, OrderDetailsUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { ShippingQuoteService } from './shipping-quote.service';
 import { OrderConfirmationEmailService } from './order-confirmation-email.service';
 import { localParts } from './shipping-calculation';
+import { ChatService } from '../chat/chat.service';
 
 const ORDER_RELATIONS: FindOptionsRelations<Order> = {
   customer: true,
@@ -40,7 +41,10 @@ export class OrdersService {
     private readonly config: ConfigService,
     @Optional() private readonly shippingQuotes?: ShippingQuoteService,
     @Optional() private readonly orderConfirmationEmail?: OrderConfirmationEmailService,
+    @Optional() private readonly chat?: ChatService,
   ) {}
+
+  notifyRealtimeOrderChanged(orderId?: number) { this.chat?.broadcastOrdersChanged(orderId); }
 
   shippingQuote(body: ShippingQuoteDto) {
     if (!this.shippingQuotes) throw new BadRequestException('Dịch vụ báo giá vận chuyển chưa sẵn sàng.');
@@ -50,6 +54,60 @@ export class OrdersService {
   async publicShippingRules() {
     const rules = await this.shippingQuotes?.shippingRules();
     return { free_distance_km: rules?.freeDistanceKm ?? 20 };
+  }
+
+  async setExternalQuote(id: number, body: ExternalShippingQuoteDto) {
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Order);
+      const order = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      if (order.deliveryRegion !== 'OUTSIDE' || order.status !== OrderStatus.PENDING || order.paymentStatus === PaymentStatus.PAID || order.payosOrderCode) {
+        throw new ConflictException('Không thể thay đổi báo phí của đơn này.');
+      }
+      order.shippingFee = String(body.shipping_fee);
+      order.totalShippingFee = String(body.shipping_fee);
+      order.total = String(Number(order.subtotal) + body.shipping_fee);
+      order.externalCarrier = body.carrier.trim();
+      order.externalTrackingCode = body.tracking_code.trim();
+      order.externalDeliveryEstimate = body.delivery_estimate.trim();
+      order.externalStaffNote = body.staff_note?.trim() || null;
+      if (!order.externalCarrier || !order.externalTrackingCode || !order.externalDeliveryEstimate) throw new BadRequestException('Vui lòng nhập thông tin vận chuyển.');
+      order.externalQuoteVersion = (order.externalQuoteVersion || 0) + 1;
+      order.externalQuoteAcceptedAt = null;
+      order.externalShippingStatus = order.paymentMethod === 'PAYOS' ? 'AWAITING_PAYMENT' : 'AWAITING_CUSTOMER';
+      if (order.paymentMethod === 'PAYOS') {
+        order.externalQuoteAcceptedAt = new Date();
+        order.payosOrderCode = null; order.payosLinkId = null; order.payosQrCode = null;
+        order.payosCheckoutUrl = null; order.payosAccountName = null; order.payosExpiresAt = null;
+        order.paymentStatus = PaymentStatus.PENDING;
+      }
+      await repo.save(order);
+    });
+    const updated = await this.findOne(id);
+    this.notifyRealtimeOrderChanged(id);
+    let emailStatus: 'sent' | 'missing-email' | 'smtp-not-configured' | 'failed' = 'failed';
+    if (updated.paymentMethod === 'COD' && this.orderConfirmationEmail) {
+      try { emailStatus = await this.orderConfirmationEmail.sendExternalQuote(updated); }
+      catch (error) { console.error(`Không gửi được email báo phí cho đơn ${id}`, error); }
+    }
+    return { ...(await this.toOut(updated)), external_quote_email_status: emailStatus };
+  }
+
+  async acceptExternalQuote(id: number, customerId: number | null, version: number) {
+    if (!customerId) throw new NotFoundException('Không tìm thấy đơn hàng.');
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Order);
+      const order = await repo.findOne({ where: { id, customerId }, lock: { mode: 'pessimistic_write' } });
+      if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      if (order.deliveryRegion !== 'OUTSIDE' || order.status !== OrderStatus.PENDING || order.externalShippingStatus !== 'AWAITING_CUSTOMER' || order.externalQuoteVersion !== version) {
+        throw new ConflictException('Báo phí đã thay đổi hoặc không còn chờ xác nhận. Vui lòng tải lại.');
+      }
+      order.externalQuoteAcceptedAt = new Date();
+      order.externalShippingStatus = order.paymentMethod === 'COD' ? 'APPROVED' : 'AWAITING_PAYMENT';
+      await repo.save(order);
+    });
+    this.notifyRealtimeOrderChanged(id);
+    return this.toOut(await this.findOne(id));
   }
 
   async create(body: CreateOrderDto, source: 'WEB' | 'COUNTER' = 'WEB') {
@@ -64,6 +122,7 @@ export class OrdersService {
       if (!this.shippingQuotes) throw new BadRequestException('Dịch vụ báo giá vận chuyển chưa sẵn sàng.');
       quote = await this.shippingQuotes.quote({ lat: body.lat, lng: body.lng, items: body.items, delivery_type: deliveryType });
       if (!quote.quoteAvailable) throw new BadRequestException(quote.reasons?.join(' ' ) || 'Chưa thể báo giá vận chuyển chính xác.');
+      if (quote.deliveryRegion === 'OUTSIDE' && ![PaymentMethod.COD, PaymentMethod.PAYOS].includes(body.payment_method)) throw new BadRequestException('Đơn ngoài tỉnh chỉ hỗ trợ COD hoặc PayOS.');
       if (deliveryType === DeliveryType.EXPRESS && !quote.expressEligibility.eligible) {
         throw new BadRequestException(quote.expressEligibility.reasons.join(' '));
       }
@@ -83,8 +142,8 @@ export class OrdersService {
     }
     if (deliveryType === DeliveryType.STANDARD) {
       const placed = localParts(new Date());
-      if (body.delivery_date < placed.date || (body.delivery_date === placed.date && (placed.minutes >= 12 * 60 || toMinutes(body.time_window_start) < 13 * 60))) {
-        throw new BadRequestException('Đơn đặt trước 12:00 được giao sớm nhất từ 13:00 cùng ngày; đơn từ 12:00 được giao từ ngày sau.');
+      if (body.delivery_date <= placed.date) {
+        throw new BadRequestException('Đơn giao thường được giao sớm nhất từ ngày hôm sau.');
       }
     }
     // Vercel runs this service with a one-connection MySQL pool. Read settings
@@ -167,6 +226,8 @@ export class OrdersService {
         warehouseId: quote?.warehouseId ?? null,
         deliveryDistanceKm: quote?.distanceKm == null ? null : String(quote.distanceKm),
         deliveryType,
+        deliveryRegion: quote?.deliveryRegion || 'LOCAL',
+        externalShippingStatus: quote?.deliveryRegion === 'OUTSIDE' ? 'AWAITING_QUOTE' : null,
         packageLengthCm: quote?.packageDimensionsCm ? String(quote.packageDimensionsCm.length) : null,
         packageWidthCm: quote?.packageDimensionsCm ? String(quote.packageDimensionsCm.width) : null,
         packageHeightCm: quote?.packageDimensionsCm ? String(quote.packageDimensionsCm.height) : null,
@@ -254,6 +315,7 @@ export class OrdersService {
     }
 
     const order = await this.findOne(id);
+    this.notifyRealtimeOrderChanged(id);
     if (source === 'WEB' && this.orderConfirmationEmail) {
       try {
         const result = await this.orderConfirmationEmail.send(order);
@@ -337,6 +399,9 @@ export class OrdersService {
       if (!ALLOWED[order.status].includes(body.status)) {
         throw new ConflictException(`Không thể chuyển ${order.status} → ${body.status}`);
       }
+      if (body.status === OrderStatus.CONFIRMED && order.deliveryRegion === 'OUTSIDE' && order.externalShippingStatus !== 'APPROVED') {
+        throw new ConflictException('Đơn ngoài tỉnh cần được khách chấp nhận phí và hoàn tất thanh toán theo phương thức đã chọn.');
+      }
       if (body.status === OrderStatus.CONFIRMED && [PaymentMethod.BANK_TRANSFER, PaymentMethod.PAYOS].includes(order.paymentMethod as PaymentMethod) && order.paymentStatus !== PaymentStatus.PAID) {
         throw new ConflictException('Chưa xác nhận đã nhận tiền chuyển khoản.');
       }
@@ -376,6 +441,7 @@ export class OrdersService {
       });
     });
     const updatedOrder = await this.findOne(id);
+    this.notifyRealtimeOrderChanged(id);
     if ((body.status === OrderStatus.CONFIRMED || body.status === OrderStatus.READY) && this.orderConfirmationEmail) {
       try {
         const result = await this.orderConfirmationEmail.sendStatus(updatedOrder, body.status);
@@ -419,6 +485,7 @@ export class OrdersService {
         });
       }
     });
+    this.notifyRealtimeOrderChanged(id);
     return this.toOut(await this.findOne(id));
   }
 
@@ -463,8 +530,8 @@ export class OrdersService {
         throw new BadRequestException('Khung giờ giao phải nằm trong 08:00–18:00 và dài ít nhất 1 tiếng.');
       }
       const placed = localParts(new Date());
-      if (body.delivery_date < placed.date || (body.delivery_date === placed.date && (placed.minutes >= 12 * 60 || start < 13 * 60))) {
-        throw new BadRequestException('Đơn đặt trước 12:00 được giao sớm nhất từ 13:00 cùng ngày; đơn từ 12:00 được giao từ ngày sau.');
+      if (order.deliveryType === DeliveryType.STANDARD && body.delivery_date <= placed.date) {
+        throw new BadRequestException('Đơn giao thường được giao sớm nhất từ ngày hôm sau.');
       }
       const previousAddress = order.address;
       order.recipientName = body.customer_name.trim();
@@ -626,6 +693,13 @@ export class OrdersService {
       warehouse_id: order.warehouseId ?? null,
       delivery_distance_km: order.deliveryDistanceKm == null ? null : Number(order.deliveryDistanceKm),
       delivery_type: order.deliveryType || DeliveryType.STANDARD,
+      delivery_region: order.deliveryRegion || 'LOCAL',
+      external_shipping_status: order.externalShippingStatus ?? null,
+      external_carrier: order.externalCarrier ?? null,
+      external_tracking_code: order.externalTrackingCode ?? null,
+      external_delivery_estimate: order.externalDeliveryEstimate ?? null,
+      external_staff_note: order.externalStaffNote ?? null,
+      external_quote_version: order.externalQuoteVersion ?? 0,
       volume_m3: order.volumeM3 == null ? null : Number(order.volumeM3),
       weight_kg: order.weightKg == null ? null : Number(order.weightKg),
       package_count: order.packageCount ?? null,

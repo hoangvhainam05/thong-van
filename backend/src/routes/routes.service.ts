@@ -33,6 +33,7 @@ import {
 import { DraftRouteUpdateDto, StopCompleteDto } from './route.dto';
 import { DeliveryProofService } from './delivery-proof.service';
 import { OrderConfirmationEmailService } from '../orders/order-confirmation-email.service';
+import { localParts } from '../orders/shipping-calculation';
 
 const ROUTE_RELATIONS: FindOptionsRelations<DeliveryRoute> = {
   driver: true,
@@ -202,6 +203,7 @@ export class RoutesService {
       ) : Number(order.weightKg),
       urgent: order.isUrgent,
       deliveryType: order.deliveryType,
+      placedAtMin: order.deliveryType === 'EXPRESS' && order.createdAt ? localParts(new Date(order.createdAt)).minutes : undefined,
     }));
     const depot: Depot = { lat: Number(warehouse.lat), lng: Number(warehouse.lng) };
     if (JSON.stringify(stops) !== JSON.stringify(initialSpecs)) {
@@ -603,10 +605,12 @@ export class RoutesService {
       weightKg: order.weightKg == null ? (order.items || []).reduce((sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0) : Number(order.weightKg),
       urgent: order.isUrgent,
       deliveryType: order.deliveryType,
+      placedAtMin: order.deliveryType === 'EXPRESS' && order.createdAt ? localParts(new Date(order.createdAt)).minutes : undefined,
     };
   }
 
   private orderFitsShift(order: Order, shift: DeliveryShift): boolean {
+    if (order.deliveryRegion === 'OUTSIDE') return false;
     const start = timeToMinutes(order.timeWindowStart);
     const end = timeToMinutes(order.timeWindowEnd);
     return shift === DeliveryShift.MORNING ? start < 12 * 60 : end > 12 * 60;

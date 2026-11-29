@@ -4,6 +4,7 @@ import { In, Repository } from 'typeorm';
 import { Product, SystemSetting, Vehicle, Warehouse } from '../database/entities';
 import { RoadMatrixService } from '../optimization/road-matrix.service';
 import { buildShippingBreakdown, DeliveryType, etaMinutes, expressEligibility, localParts, ShippingRules, standardArrivalAt } from './shipping-calculation';
+import { DeliveryProvinceService } from './delivery-province.service';
 
 export interface ShippingQuoteInput {
   lat: number;
@@ -20,6 +21,7 @@ export class ShippingQuoteService {
     @InjectRepository(Vehicle) private readonly vehicles: Repository<Vehicle>,
     @InjectRepository(SystemSetting) private readonly settings: Repository<SystemSetting>,
     private readonly roadMatrix: RoadMatrixService,
+    private readonly provinces: DeliveryProvinceService,
   ) {}
 
   async quote(input: ShippingQuoteInput, acceptedAt = new Date()) {
@@ -86,6 +88,22 @@ export class ShippingQuoteService {
     const [warehouse] = await this.warehouses.find({ order: { id: 'ASC' }, take: 1 });
     if (!warehouse) return this.unavailable(['Chưa khai báo kho xử lý đơn hàng.'], deliveryType, volumeM3, weightKg, packageCount, rules);
 
+    const region = await this.provinces.compare(
+      { lat: Number(warehouse.lat), lng: Number(warehouse.lng) },
+      { lat: input.lat, lng: input.lng },
+    );
+    if (!region.sameProvince) {
+      if (deliveryType === 'EXPRESS') return this.unavailable(['Giao hỏa tốc chỉ hỗ trợ trong tỉnh của kho.'], deliveryType, volumeM3, weightKg, packageCount, rules, warehouse.id);
+      if (packageIssues.length || !hasStock) return this.unavailable(packageIssues.length ? packageIssues : ['Kho không đủ hàng sẵn sàng cho đơn này.'], deliveryType, volumeM3, weightKg, packageCount, rules, warehouse.id);
+      return {
+        ...this.unavailable([], deliveryType, volumeM3, weightKg, packageCount, rules, warehouse.id),
+        quoteAvailable: true, deliveryRegion: 'OUTSIDE' as const, packageDetails, estimatedInstallationMinutes,
+        shippingBreakdown: { distanceFee: 0, expressFee: 0, totalFee: 0 },
+        inventoryAvailable: hasStock,
+        expressEligibility: { eligible: false, reasons: ['Giao hỏa tốc chỉ hỗ trợ trong tỉnh của kho.'], maxDeliveryMinutes: null, cutoffTime: rules.dayEnd },
+      };
+    }
+
     let route: { distanceKm: number; travelMinutes: number | null };
     try {
       route = await this.roadMatrix.getDrivingRoute([Number(warehouse.lat), Number(warehouse.lng)], [input.lat, input.lng]);
@@ -108,6 +126,7 @@ export class ShippingQuoteService {
       acceptedAt: acceptedAt.toISOString(),
       warehouseId: warehouse.id,
       deliveryType,
+      deliveryRegion: 'LOCAL' as const,
       distanceKm: round(route.distanceKm, 3),
       volumeM3: round(volumeM3, 4),
       weightKg: round(weightKg, 3),
@@ -124,8 +143,8 @@ export class ShippingQuoteService {
       expressEligibility: {
         eligible: express.eligible,
         reasons: express.reasons,
-        maxDeliveryMinutes: rules.expressMaxMinutes,
-        cutoffTime: rules.expressCutoff,
+        maxDeliveryMinutes: null,
+        cutoffTime: rules.dayEnd,
         deadlineAt: express.deadlineAt.toISOString(),
       },
       shippingRateVersion: rules.rateVersion,
@@ -161,14 +180,14 @@ export class ShippingQuoteService {
   private unavailable(reasons: string[], deliveryType: DeliveryType, volumeM3: number, weightKg: number, packageCount: number, rules: ShippingRules, warehouseId?: number, distanceKm?: number) {
     return {
       quoteAvailable: false, acceptedAt: new Date().toISOString(), warehouseId: warehouseId ?? null,
-      deliveryType, distanceKm: distanceKm == null ? null : round(distanceKm, 3),
+      deliveryType, deliveryRegion: 'LOCAL' as const, distanceKm: distanceKm == null ? null : round(distanceKm, 3),
       volumeM3: packageCount ? round(volumeM3, 4) : null, weightKg: packageCount ? round(weightKg, 3) : null,
       packageCount, estimatedInstallationMinutes: null, estimatedDeliveryMinutes: null, estimatedArrivalAt: null, deliveryWindowDate: null,
       packageDetails: null,
       shippingBreakdown: null, reasons,
       packageDimensionsCm: null, travelMinutes: null, preparationMinutes: null,
       inventoryAvailable: false, vehicleCapacityAvailable: false,
-      expressEligibility: { eligible: false, reasons, maxDeliveryMinutes: rules.expressMaxMinutes, cutoffTime: rules.expressCutoff },
+      expressEligibility: { eligible: false, reasons, maxDeliveryMinutes: null, cutoffTime: rules.dayEnd },
       shippingRateVersion: rules.rateVersion,
     };
   }

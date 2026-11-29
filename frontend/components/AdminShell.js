@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dateLabel, ymd } from "@/lib/format";
+import { loadToken, resolveUrl } from "@/lib/api";
 import { RequirePerm } from "./Guard";
 import { Avatar, RoleChip } from "./ui";
 import ThemeToggle from "./ThemeToggle";
@@ -39,6 +40,7 @@ export const NAV = [
     items: [
       { href: "/admin", label: "Tổng quan", perm: "dashboard.view", exact: true, icon: LayoutDashboard },
       { href: "/admin/orders", label: "Đơn hàng", perm: "order.view_all", icon: ShoppingBag },
+      { href: "/admin/orders?delivery=express", label: "Đơn hàng hỏa tốc", perm: "order.view_all", icon: Truck, count: (state) => state.orders.filter((order) => order.deliveryType === "EXPRESS" && order.status === "PENDING").length },
       { href: "/admin/counter-orders", label: "Đơn tại quầy", perm: "order.create_counter", icon: Store },
       { href: "/admin/dispatch", label: "Điều phối giao hàng", perm: "dispatch.view", icon: Truck },
       { href: "/admin/deliveries", label: "Quản lý giao hàng", perm: "dispatch.view", icon: ClipboardList },
@@ -76,6 +78,35 @@ function Frame({ children }) {
   const [open, setOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [clock, setClock] = useState("");
+
+  useEffect(() => {
+    if (!user?.id || !can("order.view_all")) return;
+    actions.loadOrders();
+    const token = loadToken();
+    if (!token) return;
+    let disposed = false;
+    let reconnectTimer;
+    let activeSocket = null;
+    const connect = () => {
+      if (disposed) return;
+      const socketUrl = new URL(resolveUrl("/api/chat/socket"), window.location.href);
+      socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
+      try { activeSocket = new WebSocket(socketUrl.toString(), ["thongvan-chat", `bearer.${token}`]); }
+      catch { reconnectTimer = setTimeout(connect, 1500); return; }
+      const socket = activeSocket;
+      socket.addEventListener("message", (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === "ready") socket.send(JSON.stringify({ type: "subscribe_orders" }));
+          if (payload.type === "orders_subscribed" || payload.type === "orders_changed") actions.loadOrders();
+        } catch {}
+      });
+      socket.addEventListener("close", () => { if (!disposed) reconnectTimer = setTimeout(connect, 1500); });
+      socket.addEventListener("error", () => socket.close());
+    };
+    connect();
+    return () => { disposed = true; if (reconnectTimer) clearTimeout(reconnectTimer); activeSocket?.close(); };
+  }, [user?.id]);
 
   useEffect(() => {
     const update = () => setClock(new Date().toLocaleTimeString("vi-VN"));
@@ -128,7 +159,7 @@ function Frame({ children }) {
             <div key={g.group} className="nav-group-wrap">
               <div className="group">{g.group}</div>
               {items.map((it) => {
-                const on = it.exact ? pathname === it.href : pathname.startsWith(it.href);
+                const on = it.exact ? pathname === it.href : pathname.startsWith(it.href.split("?")[0]) && (it.href.includes("?") ? typeof window !== "undefined" && window.location.search.includes("delivery=express") : !(it.href === "/admin/orders" && typeof window !== "undefined" && window.location.search.includes("delivery=express")));
                 const n = it.count ? it.count(state) : 0;
                 const IconComponent = it.icon;
                 return (

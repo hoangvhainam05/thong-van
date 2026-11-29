@@ -9,6 +9,13 @@ const stop = (orderId: number, changes: Partial<StopSpec> = {}): StopSpec => ({
 });
 
 describe('Sprint 3 route constraints', () => {
+  it('allows an express order placed before closing to arrive after closing', () => {
+    const expressVehicle = { ...vehicle, deliveryType: 'EXPRESS' as const };
+    const order = stop(1, { deliveryType: 'EXPRESS', placedAtMin: 1075, twEnd: 1080 });
+    const matrix = { km: [[0, 5], [5, 0]], minutes: [[0, 50], [50, 0]] };
+    const result = evaluateFixedRoute(depot, [order], expressVehicle, { ...options, shift: 'AFTERNOON', matrix });
+    expect(result?.stops[0].arrivalMin).toBe(1125);
+  });
   it('rejects a stop heavier than the vehicle capacity', () => {
     const result = optimize(depot, [stop(1, { weightKg: 120 })], [vehicle], options);
     expect(result.routes).toHaveLength(0);

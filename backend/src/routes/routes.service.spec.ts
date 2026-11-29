@@ -16,13 +16,13 @@ describe('route optimization concurrency', () => {
       if (entity.name === 'DeliveryRoute') return { find: jest.fn().mockResolvedValue([]) };
       throw new Error('Unexpected repository');
     }) };
-    const dataSource = { transaction: jest.fn(async (callback) => {
+    const dataSource = { getRepository: jest.fn(() => ({ findOne: jest.fn().mockResolvedValue(null) })), transaction: jest.fn(async (callback) => {
       expect(matrix.getMatrix).toHaveBeenCalledTimes(1);
       return callback(manager);
     }) };
     const service = new RoutesService(routes as any, {} as any, {} as any, orders as any,
-      {} as any, {} as any, {} as any, warehouses as any, {} as any, dataSource as any, matrix as any);
-    await expect(service.optimize('2026-10-28')).rejects.toBeInstanceOf(ConflictException);
+      {} as any, {} as any, {} as any, warehouses as any, { get: jest.fn((_key, fallback) => fallback) } as any, dataSource as any, matrix as any, {} as any, {} as any);
+    await expect(service.optimize('2026-10-28', 'MORNING' as any)).rejects.toBeInstanceOf(ConflictException);
   });
 });
 
@@ -41,7 +41,7 @@ describe('cancel draft route', () => {
       throw new Error('Unexpected repository');
     }) };
     const dataSource = { transaction: jest.fn((callback) => callback(manager)) };
-    const service = new RoutesService({} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, dataSource as any, {} as any);
+    const service = new RoutesService({} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, dataSource as any, {} as any, {} as any, {} as any);
     return { service, routes, orders, history };
   }
   it('returns scheduled orders to the queue and deletes the draft', async () => {

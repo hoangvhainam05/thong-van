@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Order, OrderHistoryEvent, OrderHistoryEventType, OrderStatus, PaymentStatus } from '../database/entities';
+import { OrderConfirmationEmailService } from './order-confirmation-email.service';
 
 function expirationDate(value: unknown, fallback: Date) {
   if (typeof value === 'number' && Number.isFinite(value)) return new Date(value < 1e12 ? value * 1000 : value);
@@ -45,11 +46,41 @@ function paymentDetails(qr: string | null) {
 
 @Injectable()
 export class PayosService {
-  constructor(private readonly db: DataSource, private readonly config: ConfigService) {}
+  private readonly logger = new Logger(PayosService.name);
+  constructor(private readonly db: DataSource, private readonly config: ConfigService, @Optional() private readonly email?: OrderConfirmationEmailService) {}
   private get credentials() {
     return { client: this.config.get<string>('payos.clientId', ''), api: this.config.get<string>('payos.apiKey', ''), key: this.config.get<string>('payos.checksumKey', ''), origin: this.config.get<string>('payos.frontendUrl', '') };
   }
   available() { const c = this.credentials; return Boolean(c.client && c.api && c.key && c.origin); }
+  async changeExternalPayment(id: number, customerId: number | null | undefined, method: 'COD' | 'PAYOS') {
+    if (method === 'PAYOS' && !this.available()) throw new ServiceUnavailableException('PayOS chưa được cấu hình.');
+    await this.db.transaction(async manager => {
+      const repo = manager.getRepository(Order);
+      const where = customerId === undefined ? { id } : { id, customerId: customerId ?? -1 };
+      const order = await repo.findOne({ where, lock: { mode: 'pessimistic_write' } });
+      if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      if (order.deliveryRegion !== 'OUTSIDE' || order.status !== OrderStatus.PENDING || order.paymentStatus === PaymentStatus.PAID) throw new ConflictException('Không thể đổi phương thức thanh toán của đơn này.');
+      if (order.paymentMethod === method) return;
+      if (order.payosOrderCode) {
+        let link = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payosOrderCode)}`);
+        if (link.status === 'PENDING' && link.amountPaid != null && Number(link.amountPaid) === 0) {
+          link = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payosOrderCode)}/cancel`, { cancellationReason: 'Đổi phương thức thanh toán' });
+        }
+        if (!['CANCELLED', 'EXPIRED'].includes(link.status) || link.amountPaid == null || Number(link.amountPaid) !== 0) throw new ConflictException('PayOS đang xử lý hoặc đã nhận tiền; cần đối soát trước khi đổi phương thức.');
+      }
+      order.payosOrderCode = null;
+      order.payosLinkId = null;
+      order.payosQrCode = null;
+      order.payosCheckoutUrl = null;
+      order.payosAccountName = null;
+      order.payosExpiresAt = null;
+      order.paymentMethod = method;
+      order.paymentStatus = method === 'PAYOS' ? PaymentStatus.PENDING : PaymentStatus.UNPAID;
+      if (order.externalQuoteAcceptedAt) order.externalShippingStatus = method === 'COD' ? 'APPROVED' : 'AWAITING_PAYMENT';
+      await repo.save(order);
+    });
+    return { updated: true };
+  }
   private async request(path: string, body?: object) {
     const c = this.credentials;
     if (!this.available()) throw new ServiceUnavailableException('PayOS chưa được cấu hình.');
@@ -63,20 +94,29 @@ export class PayosService {
   }
   async checkout(id: number, customerId: number | null) {
     if (!customerId) throw new NotFoundException('Không tìm thấy đơn hàng.');
+    return this.createCheckout(id, customerId);
+  }
+  private async createCheckout(id: number, customerId?: number) {
     if (!this.available()) throw new ServiceUnavailableException('PayOS chưa được cấu hình.');
     await this.db.transaction(async manager => {
       const repo = manager.getRepository(Order);
-      const order = await repo.findOne({ where: { id, customerId }, lock: { mode: 'pessimistic_write' } });
+      const order = await repo.findOne({ where: customerId === undefined ? { id } : { id, customerId }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
       if (!['PAYOS', 'BANK_TRANSFER'].includes(order.paymentMethod) || order.source !== 'WEB' || order.status === OrderStatus.CANCELLED || order.paymentStatus === PaymentStatus.PAID) throw new ConflictException('Đơn hàng không thể thanh toán qua PayOS.');
+      if (order.deliveryRegion === 'OUTSIDE' && order.externalShippingStatus !== 'AWAITING_PAYMENT') throw new ConflictException('Đơn ngoài tỉnh chưa sẵn sàng thanh toán.');
       if (order.paymentMethod === 'BANK_TRANSFER') { order.paymentMethod = 'PAYOS'; await repo.save(order); }
-      if (!order.payosOrderCode) { order.payosOrderCode = String(randomInt(100000000000, 999999999999)); await repo.save(order); }
+      if (!order.payosOrderCode) {
+        order.payosOrderCode = String(randomInt(100000000000, 999999999999));
+        if (order.deliveryRegion === 'OUTSIDE') order.payosExpiresAt = new Date(Math.floor(Date.now() / 1000 + 30 * 60) * 1000);
+        await repo.save(order);
+      }
     });
     return this.db.transaction(async manager => {
       const repo = manager.getRepository(Order);
-      const order = await repo.findOne({ where: { id, customerId }, lock: { mode: 'pessimistic_write' } });
+      const order = await repo.findOne({ where: customerId === undefined ? { id } : { id, customerId }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
       if (order.paymentMethod !== 'PAYOS' || order.status === OrderStatus.CANCELLED || order.paymentStatus === PaymentStatus.PAID) throw new ConflictException('Đơn hàng không thể thanh toán qua PayOS.');
+      if (order.deliveryRegion === 'OUTSIDE' && (order.externalShippingStatus !== 'AWAITING_PAYMENT' || !order.payosExpiresAt || order.payosExpiresAt <= new Date())) throw new ConflictException('Yêu cầu thanh toán đã hết hạn hoặc chưa sẵn sàng.');
       if (order.payosCheckoutUrl) {
         const expiresAt = order.payosExpiresAt || new Date(order.updatedAt.getTime() + 15 * 60 * 1000);
         return { checkoutUrl: order.payosCheckoutUrl, qrCode: order.payosQrCode || null, details: paymentDetails(order.payosQrCode), accountName: order.payosAccountName || null, expiresAt: expiresAt.toISOString() };
@@ -86,7 +126,7 @@ export class PayosService {
       const cancelUrl = `${origin}/account/orders/${order.id}?payos=cancel`;
       const data = { orderCode: Number(order.payosOrderCode), amount: Number(order.total), description: `Thanh toan ${order.code}`, cancelUrl, returnUrl };
       let link: any;
-      try { link = await this.request('/v2/payment-requests', { ...data, signature: signature(data, this.credentials.key) }); }
+      try { link = await this.request('/v2/payment-requests', { ...data, ...(order.deliveryRegion === 'OUTSIDE' ? { expiredAt: Math.floor(order.payosExpiresAt!.getTime() / 1000) } : {}), signature: signature(data, this.credentials.key) }); }
       catch (error) {
         // The create request may have succeeded even if the response was lost.
         try { const existing = await this.request(`/v2/payment-requests/${order.payosOrderCode}`); link = { ...existing, paymentLinkId: existing.id, checkoutUrl: `https://pay.payos.vn/web/${existing.id}` }; }
@@ -97,10 +137,20 @@ export class PayosService {
       order.payosQrCode = typeof link.qrCode === 'string' && link.qrCode.length <= 4096 ? link.qrCode : null;
       order.payosLinkId = link.paymentLinkId;
       order.payosCheckoutUrl = link.checkoutUrl;
-      order.payosExpiresAt = expirationDate(link.expiredAt, new Date(Date.now() + 15 * 60 * 1000));
+      order.payosExpiresAt = order.deliveryRegion === 'OUTSIDE' ? order.payosExpiresAt! : expirationDate(link.expiredAt, new Date(Date.now() + 15 * 60 * 1000));
       await repo.save(order);
       return { checkoutUrl: order.payosCheckoutUrl, qrCode: order.payosQrCode || null, details: paymentDetails(order.payosQrCode), accountName: order.payosAccountName || null, expiresAt: order.payosExpiresAt.toISOString() };
     });
+  }
+  async prepareExternalPaymentForStaff(id: number) {
+    const payment = await this.createCheckout(id);
+    const order = await this.db.getRepository(Order).findOne({ where: { id }, relations: { customer: true } });
+    let emailStatus = 'failed';
+    if (order && this.email) {
+      try { emailStatus = await this.email.sendExternalPaymentInstructions(order, payment.checkoutUrl || undefined); }
+      catch (error) { this.logger.error(`Không gửi được email QR PayOS cho đơn ${id}`, error); }
+    }
+    return { ...payment, emailStatus };
   }
 
   async counterCheckout(id: number) {
@@ -268,6 +318,7 @@ export class PayosService {
     const candidates = await this.db.getRepository(Order).createQueryBuilder('order')
       .select(['order.id', 'order.payosOrderCode', 'order.payosExpiresAt'])
       .where('order.payment_method = :method', { method: 'PAYOS' })
+      .andWhere('order.delivery_region = :region', { region: 'OUTSIDE' })
       .andWhere('order.payment_status = :paymentStatus', { paymentStatus: PaymentStatus.PENDING })
       .andWhere('order.status IN (:...statuses)', { statuses: [OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.READY, OrderStatus.SCHEDULED] })
       .andWhere('order.payos_order_code IS NOT NULL')
@@ -281,13 +332,29 @@ export class PayosService {
     for (const order of candidates) {
       if (!order.payosOrderCode || !order.payosExpiresAt || order.payosExpiresAt > now) continue;
       try {
-        const link = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payosOrderCode)}`);
-        if (link.status !== 'PAID' && (link.status === 'CANCELLED' || order.payosExpiresAt <= now)) expired.push(order.id);
+        let link = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payosOrderCode)}`);
+        if (link.status === 'PENDING' && link.amountPaid != null && Number(link.amountPaid) === 0) {
+          link = await this.request(`/v2/payment-requests/${encodeURIComponent(order.payosOrderCode)}/cancel`, { cancellationReason: 'Hết thời hạn thanh toán' });
+        }
+        if (['CANCELLED', 'EXPIRED'].includes(link.status) && link.amountPaid != null && Number(link.amountPaid) === 0) expired.push(order.id);
       } catch {
         // A PayOS/API outage should defer cancellation to the next cron run.
       }
     }
     return expired;
+  }
+  private async recordPaymentAnomaly(orderId: number, details: string, reference?: string) {
+    const ref = String(reference || 'không có mã tham chiếu').slice(0, 70);
+    const note = `CẢNH BÁO ĐỐI SOÁT PayOS (${ref}): ${details}`.slice(0, 255);
+    await this.db.transaction(async manager => {
+      const repo = manager.getRepository(Order);
+      const current = await repo.findOne({ where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
+      if (!current) return;
+      const events = manager.getRepository(OrderHistoryEvent);
+      const exists = await events.findOne({ where: { orderId, eventType: OrderHistoryEventType.PAYMENT, note } });
+      if (exists) return;
+      await events.save({ orderId, eventType: OrderHistoryEventType.PAYMENT, fromValue: current.paymentStatus, toValue: current.paymentStatus, note, actor: 'SYSTEM' });
+    });
   }
   async webhook(payload: any) {
     const key = this.credentials.key;
@@ -300,19 +367,39 @@ export class PayosService {
     // PayOS sends a signed sample when a webhook URL is registered.
     if (!order) return { received: true };
     const details = paymentDetails(order.payosQrCode);
-    if (!details || Number(payload.data.amount) !== Number(order.total) || payload.data.currency !== 'VND' || String(payload.data.description || '').trim().toUpperCase() !== details.transferContent.trim().toUpperCase()) return { received: true };
+    if (!details || Number(payload.data.amount) !== Number(order.total) || payload.data.currency !== 'VND' || String(payload.data.description || '').trim().toUpperCase() !== details.transferContent.trim().toUpperCase()) {
+      await this.recordPaymentAnomaly(order.id, `webhook báo ${payload.data.amount ?? 'không rõ'} VND, kỳ vọng ${order.total} VND hoặc nội dung/đơn vị tiền không khớp`, payload.data.reference || payload.data.paymentLinkId);
+      return { received: true };
+    }
     const link = await this.request(`/v2/payment-requests/${encodeURIComponent(code)}`);
-    if (link.status !== 'PAID' || Number(link.amountPaid) !== Number(order.total) || Number(link.amount) !== Number(order.total) || String(link.orderCode) !== code || link.id !== payload.data.paymentLinkId || (order.payosLinkId && link.id !== order.payosLinkId)) return { received: true };
-    await this.db.transaction(async manager => {
+    if (link.status !== 'PAID' || Number(link.amountPaid) !== Number(order.total) || Number(link.amount) !== Number(order.total) || String(link.orderCode) !== code || link.id !== payload.data.paymentLinkId || (order.payosLinkId && link.id !== order.payosLinkId)) {
+      if (link.status === 'PAID' || Number(link.amountPaid || 0) > 0) await this.recordPaymentAnomaly(order.id, `PayOS báo trạng thái ${link.status}, đã nhận ${link.amountPaid ?? 'không rõ'} VND; cần kiểm tra trước khi xác nhận`, payload.data.reference || payload.data.paymentLinkId);
+      return { received: true };
+    }
+    const updated = await this.db.transaction(async manager => {
       const repo = manager.getRepository(Order);
       const current = await repo.findOne({ where: { id: order.id }, lock: { mode: 'pessimistic_write' } });
-      if (!current || !['PAYOS', 'COD', 'BANK_TRANSFER'].includes(current.paymentMethod) || current.paymentStatus === PaymentStatus.PAID) return;
+      if (!current || !['PAYOS', 'COD', 'BANK_TRANSFER'].includes(current.paymentMethod)) return false;
+      if (current.paymentStatus === PaymentStatus.PAID) {
+        return false;
+      }
       const previous = current.paymentStatus;
       current.paymentStatus = PaymentStatus.PAID;
+      if (current.deliveryRegion === 'OUTSIDE' && current.externalShippingStatus === 'AWAITING_PAYMENT') current.externalShippingStatus = 'APPROVED';
       if (current.paymentMethod === 'COD') current.paymentMethod = 'PAYOS';
       await repo.save(current);
       await manager.getRepository(OrderHistoryEvent).save({ orderId: current.id, eventType: OrderHistoryEventType.PAYMENT, fromValue: previous, toValue: PaymentStatus.PAID, note: current.status === OrderStatus.CANCELLED ? 'PayOS báo đã thanh toán sau khi huỷ; cần xử lý hoàn tiền' : current.paymentMethod === 'PAYOS' && order.paymentMethod === 'COD' ? 'PayOS xác nhận thanh toán tại điểm giao' : 'PayOS xác nhận thanh toán', actor: 'SYSTEM' });
+      return current.status !== OrderStatus.CANCELLED;
     });
+    if (!updated) {
+      await this.recordPaymentAnomaly(order.id, 'Webhook xác nhận đơn đã được đánh dấu thanh toán trước đó; kiểm tra nếu khách báo chuyển khoản lặp', payload.data.reference || payload.data.paymentLinkId);
+    }
+    if (updated && this.email) {
+      try {
+        const paidOrder = await this.db.getRepository(Order).findOne({ where: { id: order.id }, relations: { customer: true } });
+        if (paidOrder) await this.email.sendPaymentSuccess(paidOrder);
+      } catch (error) { this.logger.error(`Không gửi được email thanh toán cho đơn ${order.id}`, error); }
+    }
     return { received: true };
   }
 }

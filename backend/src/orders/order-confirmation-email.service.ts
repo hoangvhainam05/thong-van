@@ -10,6 +10,56 @@ type SendResult = 'sent' | 'missing-email' | 'smtp-not-configured';
 export class OrderConfirmationEmailService {
   constructor(private readonly config: ConfigService) {}
 
+  async sendExternalQuote(order: Order): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER, pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const base = this.config.get<string>('app.publicUrl') || this.config.get<string>('payos.frontendUrl') || 'http://localhost:3000';
+    const link = new URL(`/account/orders/${order.id}`, base).toString();
+    const lines = [`Đơn hàng ${code}`, `Tiền hàng: ${formatMoney(Number(order.subtotal))}`, `Phí vận chuyển: ${formatMoney(Number(order.shippingFee))}`, `Đơn vị vận chuyển: ${order.externalCarrier}`, `Mã vận đơn: ${order.externalTrackingCode}`, `Dự kiến giao: ${order.externalDeliveryEstimate}`, order.externalStaffNote || '', `Xem và xác nhận phí vận chuyển: ${link}`];
+    await createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000 }).sendMail({
+      from: `Thông Vân <${user}>`, to, subject: `Xác nhận phí giao hàng · Đơn ${code}`,
+      text: lines.join('\n'), html: `${lines.slice(0, -1).filter(Boolean).map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p><a href="${escapeHtml(link)}">Xem và xác nhận phí vận chuyển</a></p>`,
+    });
+    return 'sent';
+  }
+
+  async sendExternalPaymentInstructions(order: Order, checkoutUrl?: string): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER, pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const base = this.config.get<string>('app.publicUrl') || this.config.get<string>('payos.frontendUrl') || 'http://localhost:3000';
+    const link = new URL(`/account/orders/${order.id}`, base).toString();
+    const payLink = checkoutUrl || link;
+    const text = `Đơn hàng ${code} đã có phí vận chuyển. Tiền hàng: ${formatMoney(Number(order.subtotal))}. Phí ship: ${formatMoney(Number(order.shippingFee))}. Tổng cần thanh toán: ${formatMoney(Number(order.total))}. Mở liên kết PayOS để xem mã QR và thanh toán trong 30 phút: ${payLink}\nChi tiết đơn hàng: ${link}`;
+    await createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000 }).sendMail({
+      from: `Thông Vân <${user}>`, to, subject: `Thanh toán đơn ${code} trong 30 phút`, text,
+      html: `<p>Đơn hàng <b>${escapeHtml(code)}</b></p><p>Tiền hàng: <b>${formatMoney(Number(order.subtotal))}</b></p><p>Phí ship: <b>${formatMoney(Number(order.shippingFee))}</b></p><p>Tổng cần thanh toán: <b>${formatMoney(Number(order.total))}</b></p><p>Mã QR thanh toán PayOS có hiệu lực trong 30 phút.</p><p><a href="${escapeHtml(payLink)}">Mở mã QR và thanh toán</a></p><p><a href="${escapeHtml(link)}">Xem chi tiết đơn hàng</a></p>`,
+    });
+    return 'sent';
+  }
+
+  async sendPaymentSuccess(order: Order): Promise<SendResult> {
+    const to = order.customer?.email?.trim().toLowerCase();
+    if (!to) return 'missing-email';
+    const user = process.env.SMTP_USER, pass = process.env.SMTP_PASS;
+    if (!user || !pass) return 'smtp-not-configured';
+    const code = order.code || `TV${String(order.id).padStart(6, '0')}`;
+    const total = formatMoney(Number(order.total));
+    const url = this.trackingUrl(code);
+    await createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000 }).sendMail({
+      from: `Thông Vân <${user}>`, to,
+      subject: `Thanh toán thành công · Đơn hàng ${code}`,
+      text: `Đơn hàng ${code} đã thanh toán thành công ${total}.\nTra cứu đơn hàng: ${url}`,
+      html: `<p>Đơn hàng <b>${escapeHtml(code)}</b> đã thanh toán thành công <b>${escapeHtml(total)}</b>.</p><p><a href="${escapeHtml(url)}">Tra cứu đơn hàng</a></p>`,
+    });
+    return 'sent';
+  }
+
   async send(order: Order, delayedFrom?: string): Promise<SendResult> {
     const to = order.customer?.email?.trim().toLowerCase();
     if (!to) return 'missing-email';
@@ -23,13 +73,17 @@ export class OrderConfirmationEmailService {
     const deliveryDate = formatDate(order.deliveryDate);
     const start = formatTime(order.timeWindowStart);
     const end = formatTime(order.timeWindowEnd);
+    const deliveryEstimate = order.deliveryType === 'EXPRESS' && order.estimatedDeliveryMinutes != null
+      ? `Giao hỏa tốc, dự kiến sau ${order.estimatedDeliveryMinutes} phút`
+      : `${deliveryDate}, ${start}–${end}`;
     const items = (order.items || []).map((item) => ({
       name: item.product?.name || 'Sản phẩm',
       quantity: Number(item.quantity || 0),
       unitPrice: Number(item.unitPrice || 0),
     }));
     const total = formatMoney(Number(order.total || 0));
-    const shipping = formatMoney(Number(order.shippingFee || 0));
+    const shipping = order.deliveryRegion === 'OUTSIDE' && order.externalShippingStatus === 'AWAITING_QUOTE'
+      ? 'Chờ cửa hàng báo phí và bạn xác nhận' : formatMoney(Number(order.shippingFee || 0));
     const paymentMethod = paymentMethodLabel(order);
     const paymentStatus = order.paymentStatus === PaymentStatus.PAID ? 'Đã thanh toán' : 'Chưa thanh toán';
     const safe = (value: string) => escapeHtml(value);
@@ -48,7 +102,7 @@ export class OrderConfirmationEmailService {
       `Số điện thoại nhận hàng: ${order.recipientPhone || order.customer.phone}`,
       `Số điện thoại dùng tra cứu: ${order.customer.phone}`,
       `Địa chỉ giao hàng: ${order.address}`,
-      `Thời gian dự kiến: ${deliveryDate}, ${start}–${end}`,
+      `Thời gian dự kiến: ${deliveryEstimate}`,
       `Thanh toán: ${paymentMethod} · ${paymentStatus}`,
       '',
       `Tra cứu đơn hàng: ${trackingUrl}`,
@@ -76,7 +130,7 @@ export class OrderConfirmationEmailService {
           <p style="margin:6px 0"><b>Số điện thoại:</b> ${safe(order.recipientPhone || order.customer.phone)}</p>
           <p style="margin:6px 0"><b>Số điện thoại dùng tra cứu:</b> ${safe(order.customer.phone)}</p>
           <p style="margin:6px 0"><b>Địa chỉ:</b> ${safe(order.address)}</p>
-          <p style="margin:6px 0"><b>Thời gian dự kiến:</b> ${safe(deliveryDate)}, ${safe(start)}–${safe(end)}</p>
+          <p style="margin:6px 0"><b>Thời gian dự kiến:</b> ${safe(deliveryEstimate)}</p>
           <p style="margin:6px 0"><b>Thanh toán:</b> ${safe(paymentMethod)} · ${safe(paymentStatus)}</p>
           <div style="margin:26px 0;text-align:center">
             <a href="${safe(trackingUrl)}" style="display:inline-block;padding:13px 22px;background:#1d4f91;color:#fff;text-decoration:none;border-radius:10px;font-weight:bold">Tra cứu đơn hàng</a>

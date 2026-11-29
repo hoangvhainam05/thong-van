@@ -51,8 +51,8 @@ export function etaMinutes(distanceKm: number, routingMinutes: number | null, ru
 
 export function standardArrivalAt(acceptedAt: Date, durationMinutes: number, rules: ShippingRules): Date {
   const accepted = localParts(acceptedAt);
-  const date = accepted.minutes < 12 * 60 ? accepted.date : nextLocalDay(accepted.date);
-  const start = accepted.minutes < 12 * 60 ? '13:00' : rules.dayStart;
+  const date = nextLocalDay(accepted.date);
+  const start = rules.dayStart;
   const arrival = new Date(localDateTimeUtc(date, start).getTime() + durationMinutes * 60_000);
   if (localParts(arrival).date !== date || localParts(arrival).minutes >= Number(rules.dayEnd.slice(0, 2)) * 60 + Number(rules.dayEnd.slice(3, 5))) return new Date(localDateTimeUtc(nextLocalDay(date), rules.dayStart).getTime() + durationMinutes * 60_000);
   return arrival;
@@ -71,17 +71,12 @@ export function expressEligibility(input: {
   const { acceptedAt, distanceKm, weightKg, durationMinutes, hasStock, hasVehicleCapacity, rules } = input;
   const local = localParts(acceptedAt);
   const todayEnd = localDateTimeUtc(local.date, rules.dayEnd);
-  const expressDeadline = new Date(Math.min(acceptedAt.getTime() + rules.expressMaxMinutes * 60_000, todayEnd.getTime()));
+  const expressDeadline = todayEnd;
   const estimatedArrivalAt = new Date(acceptedAt.getTime() + durationMinutes * 60_000);
-  const cutoff = Number(rules.expressCutoff.slice(0, 2)) * 60 + Number(rules.expressCutoff.slice(3, 5));
   const start = Number(rules.dayStart.slice(0, 2)) * 60 + Number(rules.dayStart.slice(3, 5));
   const end = Number(rules.dayEnd.slice(0, 2)) * 60 + Number(rules.dayEnd.slice(3, 5));
   const reasons: string[] = [];
-  if (local.minutes < start || local.minutes >= cutoff) reasons.push(`Nhận hỏa tốc từ ${rules.dayStart} đến trước ${rules.expressCutoff}.`);
-  if (distanceKm > rules.expressMaxDistanceKm) reasons.push(`Khoảng cách vượt giới hạn ${rules.expressMaxDistanceKm} km.`);
-  if (rules.expressMaxWeightKg !== null && weightKg > rules.expressMaxWeightKg) reasons.push(`Trọng lượng vượt giới hạn ${rules.expressMaxWeightKg} kg.`);
-  if (durationMinutes > rules.expressMaxMinutes) reasons.push(`Thời gian giao dự kiến vượt ${rules.expressMaxMinutes} phút.`);
-  if (localParts(estimatedArrivalAt).minutes > end || estimatedArrivalAt.getTime() > expressDeadline.getTime()) reasons.push(`Thời điểm giao dự kiến vượt ca ${rules.dayStart}–${rules.dayEnd} hoặc thời hạn hỏa tốc.`);
+  if (local.minutes < start || local.minutes >= end) reasons.push(`Nhận hỏa tốc từ ${rules.dayStart} đến trước ${rules.dayEnd}.`);
   if (!hasStock) reasons.push('Kho không đủ hàng sẵn sàng cho đơn này.');
   if (!hasVehicleCapacity) reasons.push('Chưa có phương tiện hoạt động đủ sức chứa cho đơn hàng.');
   return { eligible: reasons.length === 0, reasons, deadlineAt: expressDeadline, estimatedArrivalAt };

@@ -22,7 +22,7 @@ import { DeliveryDelayService } from './delivery-delay.service';
 import { PaymentSupportService } from './payment-support.service';
 import { AuthGuard, AuthRequest, RequirePermission } from '../auth/auth.guard';
 import { OrderStatus } from '../database/entities';
-import { CreateOrderDto, LocationUpdateDto, OrderDetailsUpdateDto, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
+import { CreateOrderDto, ExternalPaymentMethodDto, ExternalQuoteAcceptanceDto, ExternalShippingQuoteDto, LocationUpdateDto, OrderDetailsUpdateDto, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { PayosService } from './payos.service';
 import { OrdersService } from './orders.service';
 
@@ -48,7 +48,6 @@ export class OrdersController {
     const secret = process.env.CRON_SECRET;
     if (!secret) throw new ServiceUnavailableException('CRON_SECRET chưa được cấu hình.');
     if (req.headers.authorization !== `Bearer ${secret}`) throw new ForbiddenException();
-    const unconfirmed = await this.orders.cancelUnconfirmedOrders();
     const ids = await this.payos.expiredUnpaidOrderIds();
     let cancelled = 0;
     for (const id of ids) {
@@ -62,6 +61,7 @@ export class OrdersController {
         // A concurrent payment or order-state change makes this candidate ineligible.
       }
     }
+    const unconfirmed = await this.orders.cancelUnconfirmedOrders();
     return { cancelled, unconfirmedCancelled: unconfirmed.cancelled, cancellationEmailsSent: unconfirmed.emailsSent };
   }
 
@@ -86,7 +86,11 @@ export class OrdersController {
 
   @Post('payos/webhook')
   @HttpCode(200)
-  webhook(@Body() body: any) { return this.payos.webhook(body); }
+  async webhook(@Body() body: any) {
+    const result = await this.payos.webhook(body);
+    this.orders.notifyRealtimeOrderChanged();
+    return result;
+  }
 
   @Post(':orderId/payos')
   @UseGuards(AuthGuard)
@@ -135,6 +139,47 @@ export class OrdersController {
     @Body() body: RequestInfoDto,
   ) {
     return this.orders.requestInfo(orderId, body);
+  }
+
+  @Patch(':orderId/external-shipping')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.confirm')
+  async externalQuote(@Param('orderId', ParseIntPipe) id: number, @Body() body: ExternalShippingQuoteDto) {
+    const result = await this.orders.setExternalQuote(id, body);
+    if (result.payment_method === 'PAYOS' && result.external_shipping_status === 'AWAITING_PAYMENT') {
+      const payment = await this.payos.prepareExternalPaymentForStaff(id);
+      return { ...result, external_quote_email_status: payment.emailStatus, payment };
+    }
+    return result;
+  }
+
+  @Post(':orderId/external-shipping/accept')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.track_own')
+  acceptExternalQuote(@Param('orderId', ParseIntPipe) id: number, @Req() req: AuthRequest, @Body() body: ExternalQuoteAcceptanceDto) {
+    return this.orders.acceptExternalQuote(id, req.user.customerId, body.version);
+  }
+
+  @Patch(':orderId/external-payment-method')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.track_own')
+  async changeOwnExternalPayment(@Param('orderId', ParseIntPipe) id: number, @Req() req: AuthRequest, @Body() body: ExternalPaymentMethodDto) {
+    const changed = await this.payos.changeExternalPayment(id, req.user.customerId, body.method);
+    this.orders.notifyRealtimeOrderChanged(id);
+    return changed;
+  }
+
+  @Patch(':orderId/external-payment-method/staff')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.confirm')
+  async changeExternalPayment(@Param('orderId', ParseIntPipe) id: number, @Body() body: ExternalPaymentMethodDto) {
+    const result = await this.payos.changeExternalPayment(id, undefined, body.method);
+    this.orders.notifyRealtimeOrderChanged(id);
+    if (body.method === 'PAYOS') {
+      const order = await this.orders.findOne(id);
+      if (order.externalShippingStatus === 'AWAITING_PAYMENT') return { ...result, payment: await this.payos.prepareExternalPaymentForStaff(id) };
+    }
+    return result;
   }
 
   @Patch(':orderId/location')

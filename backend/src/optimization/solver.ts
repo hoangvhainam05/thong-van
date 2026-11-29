@@ -11,6 +11,7 @@ export interface StopSpec {
   weightKg: number;
   urgent?: boolean;
   deliveryType?: 'STANDARD' | 'EXPRESS';
+  placedAtMin?: number;
 }
 
 export interface VehicleSpec {
@@ -75,6 +76,7 @@ class Problem {
   }
 
   simulate(nodes: number[], strict = true): { arrivals: number[]; end: number; km: number } | null {
+    const expressRoute = nodes.length > 0 && nodes.every((node) => this.stops[node - 1].deliveryType === 'EXPRESS');
     const hasMorningWindow = nodes.some((node) => this.stops[node - 1].twEnd <= 12 * 60);
     const hasAfternoonWindow = nodes.some((node) => this.stops[node - 1].twStart >= 12 * 60);
     // A route can serve all-day orders alongside either shift, but not both shifts.
@@ -88,18 +90,20 @@ class Problem {
       const stop = this.stops[node - 1];
       time += this.minutes[previous][node];
       distance += this.km[previous][node];
-      if (strict && time > stop.twEnd) return null;
+      if (strict && !expressRoute && time > stop.twEnd) return null;
       time = Math.max(time, stop.twStart);
       arrivals.push(time);
       time += stop.serviceMin;
       previous = node;
     }
-    if (strict && (time > this.dayEnd || time - routeStart > this.maxRouteMinutes)) return null;
+    if (strict && ((!expressRoute && time > this.dayEnd) || time - routeStart > this.maxRouteMinutes)) return null;
     return { arrivals, end: time, km: distance };
   }
 
   routeStart(nodes: number[], hasAfternoonWindow = nodes.some((node) => this.stops[node - 1].twStart >= 12 * 60)): number {
-    return this.shift === 'AFTERNOON' || hasAfternoonWindow ? Math.max(this.dayStart, 12 * 60) : this.dayStart;
+    const shiftStart = this.shift === 'AFTERNOON' || hasAfternoonWindow ? Math.max(this.dayStart, 12 * 60) : this.dayStart;
+    const expressOrders = nodes.filter((node) => this.stops[node - 1].deliveryType === 'EXPRESS');
+    return Math.max(shiftStart, ...expressOrders.map((node) => this.stops[node - 1].placedAtMin ?? shiftStart));
   }
 
   cost(nodes: number[], weightKm: number, weightTime: number): number | null {
