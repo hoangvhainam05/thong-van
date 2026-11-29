@@ -99,8 +99,8 @@ function DeliveryManagement() {
       <tbody>{rows.map(({ order, route, stop }) => <tr key={order.id}>
         <td><Link className="strong" href={`/admin/orders/${order.id}`}>{order.code}</Link><div className="tiny muted">{dateLabel(order.delivery_date)}</div></td>
         <td>{order.recipient_name || order.customer_name}<div className="tiny muted">{order.recipient_phone || order.phone}</div><div className="tiny muted delivery-address" title={order.address}>{order.address}</div></td>
-        <td>{String(order.time_window_start || "").slice(0, 5) || "—"}–{String(order.time_window_end || "").slice(0, 5) || "—"}</td>
-        <td>{route ? <><Link href={`/admin/routes/${route.id}`} className="strong">{route.code}</Link><div className="tiny muted">{route.shift === "AFTERNOON" ? "Ca chiều" : "Ca sáng"} · điểm {stop?.sequence ?? order.sequence ?? "—"}</div></> : <span className="muted">Chưa xếp tuyến</span>}</td>
+        <td style={{ fontSize: "0.875rem", whiteSpace: "nowrap" }}>{String(order.time_window_start || "").slice(0, 5) || "—"}–{String(order.time_window_end || "").slice(0, 5) || "—"}</td>
+        <td style={{ whiteSpace: "nowrap" }}>{route ? <><Link href={`/admin/routes/${route.id}`} className="strong" style={{ fontSize: "0.875rem" }}>{route.code}</Link><div className="tiny muted">{route.shift === "AFTERNOON" ? "Ca chiều" : "Ca sáng"} · điểm {stop?.sequence ?? order.sequence ?? "—"}</div></> : <span className="muted">Chưa xếp tuyến</span>}</td>
         <td>{route?.driver_name || "Chưa phân công"}<div className="tiny muted">{route?.vehicle || ""}</div></td>
         <td>{route ? <><RouteBadge status={route.status} /><div className="tiny muted">{(route.stops || []).filter((item) => item.result === "DELIVERED").length}/{(route.stops || []).length} điểm đã giao</div></> : <span className="muted">Chưa có tuyến</span>}</td>
         <td><OrderBadge status={order.status} />{stop?.result === "FAILED" && stop.result_note && <div className="tiny" title={stop.result_note}>Lý do: {stop.result_note}</div>}</td>
