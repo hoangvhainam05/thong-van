@@ -12,7 +12,7 @@ import { Can, RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import { AdminTableSkeleton, Empty, OrderBadge, Seg, Tabs } from "@/components/ui";
 
-const PAGE = 25;
+const PAGE = 30;
 
 function Orders() {
   const { state, can, actions } = useStore();
@@ -47,7 +47,8 @@ function Orders() {
   }, [state.orders, day, q, today]);
 
   const list = tab === "ALL" ? base : tab === "NOLOC" ? base.filter((o) => o.lat == null && !["CANCELLED", "DELIVERED"].includes(o.status)) : base.filter((o) => o.status === tab);
-  const shown = list.slice(0, page * PAGE);
+  const pageCount = Math.max(1, Math.ceil(list.length / PAGE));
+  const shown = list.slice((page - 1) * PAGE, page * PAGE);
   const count = (st) => base.filter((o) => o.status === st).length;
   const selected = list.filter((o) => sel.includes(o.id));
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -123,9 +124,13 @@ function Orders() {
             </table>
           </div>
         )}
-        {shown.length < list.length && (
-          <div className="row" style={{ justifyContent: "center", padding: 14 }}>
-            <button className="btn secondary" onClick={() => setPage((p) => p + 1)}>Xem thêm ({list.length - shown.length} đơn)</button>
+        {list.length > PAGE && (
+          <div className="row between" style={{ padding: 14 }}>
+            <span className="small muted">Hiển thị {(page - 1) * PAGE + 1}–{Math.min(page * PAGE, list.length)} / {list.length} đơn · Trang {page} / {pageCount}</span>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn secondary" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Trước</button>
+              <button className="btn secondary" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Sau</button>
+            </div>
           </div>
         )}
       </div>
