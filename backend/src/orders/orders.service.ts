@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, FindOptionsRelations, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { Customer, CustomerAddress, DeliveryRoute, DeliveryStop, Order, OrderHistoryEvent, OrderHistoryEventType, OrderItem, OrderStatus, PaymentStatus, Product, RouteStatus, SystemSetting, Warehouse } from '../database/entities';
-import { CreateOrderDto, DeliveryType, LocationUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
+import { CreateOrderDto, DeliveryType, LocationUpdateDto, OrderDetailsUpdateDto, PaymentMethod, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { ShippingQuoteService } from './shipping-quote.service';
 import { OrderConfirmationEmailService } from './order-confirmation-email.service';
 import { localParts } from './shipping-calculation';
@@ -447,6 +447,56 @@ export class OrdersService {
     return this.toOut(await this.findOne(id));
   }
 
+  async updateDetails(id: number, body: OrderDetailsUpdateDto) {
+    await this.dataSource.transaction(async (manager) => {
+      const orderRepo = manager.getRepository(Order);
+      const order = await orderRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!order) throw new NotFoundException('Không tìm thấy đơn');
+      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.READY].includes(order.status)) {
+        throw new ConflictException('Chỉ có thể sửa đơn đang chờ xử lý hoặc chuẩn bị hàng.');
+      }
+      const stop = await manager.getRepository(DeliveryStop).findOne({ where: { orderId: id, completedAt: IsNull() } });
+      if (stop) throw new ConflictException('Đơn đã được xếp tuyến nên không thể sửa thông tin.');
+      const start = toMinutes(body.time_window_start);
+      const end = toMinutes(body.time_window_end);
+      if (start < 8 * 60 || end > 18 * 60 || end - start < 60) {
+        throw new BadRequestException('Khung giờ giao phải nằm trong 08:00–18:00 và dài ít nhất 1 tiếng.');
+      }
+      const placed = localParts(new Date());
+      if (body.delivery_date < placed.date || (body.delivery_date === placed.date && (placed.minutes >= 12 * 60 || start < 13 * 60))) {
+        throw new BadRequestException('Đơn đặt trước 12:00 được giao sớm nhất từ 13:00 cùng ngày; đơn từ 12:00 được giao từ ngày sau.');
+      }
+      const previousAddress = order.address;
+      order.recipientName = body.customer_name.trim();
+      order.recipientPhone = body.phone;
+      order.deliveryDate = body.delivery_date;
+      order.timeWindowStart = normalizeTime(body.time_window_start);
+      order.timeWindowEnd = normalizeTime(body.time_window_end);
+      order.note = body.note?.trim() || null;
+      if (body.address.trim() !== previousAddress) {
+        order.address = body.address.trim();
+        order.lat = null;
+        order.lng = null;
+        order.deliveryDistanceKm = null;
+        order.warehouseId = null;
+        order.estimatedArrivalAt = null;
+        order.estimatedDeliveryMinutes = null;
+        order.travelMinutes = null;
+      }
+      await orderRepo.save(order);
+      const summary = body.address.trim() !== previousAddress ? 'Đã sửa thông tin đơn và địa chỉ; cần ghim lại vị trí giao.' : 'Nhân viên đã sửa thông tin đơn.';
+      await manager.getRepository(OrderHistoryEvent).save({
+        orderId: order.id,
+        eventType: OrderHistoryEventType.STATUS,
+        fromValue: order.status,
+        toValue: order.status,
+        note: summary,
+        actor: 'STAFF',
+      });
+    });
+    return this.toOut(await this.findOne(id));
+  }
+
   async requestInfo(id: number, body: RequestInfoDto) {
     await this.dataSource.transaction(async (manager) => {
       const orderRepo = manager.getRepository(Order);
@@ -555,8 +605,8 @@ export class OrdersService {
       id: order.id,
       customer_id: order.customerId,
       code: order.code || '',
-      customer_name: order.customer.name,
-      phone: order.customer.phone,
+      customer_name: order.isGift ? order.customer.name : (order.recipientName || order.customer.name),
+      phone: order.isGift ? order.customer.phone : (order.recipientPhone || order.customer.phone),
       recipient_name: order.recipientName || order.customer.name,
       recipient_phone: order.recipientPhone || order.customer.phone,
       is_gift: order.isGift,

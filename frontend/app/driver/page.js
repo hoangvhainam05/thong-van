@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { api, loadToken, hhmm } from "@/lib/api";
 import { QRCodeSVG } from "qrcode.react";
 import { useStore } from "@/lib/store";
-import { vnd, ymd } from "@/lib/format";
+import { scheduledTime, vnd, ymd } from "@/lib/format";
 import { DriverRouteSkeleton, Empty, Modal, RouteBadge } from "@/components/ui";
 import { playSuccess, playRadarPing } from "@/lib/audio-juice";
 import {
@@ -488,7 +488,7 @@ export default function DriverToday() {
                   <div className="small grow">
                     <div className="row between">
                       <b>{s.customer_name}</b>
-                      <span>{hhmm(s.actual_arrival || s.planned_arrival)}</span>
+                      <span>{s.actual_arrival ? hhmm(s.actual_arrival) : scheduledTime(s.planned_arrival)}</span>
                     </div>
                     <div className="muted">{s.address}</div>
                     <div className="tiny muted" style={{ marginTop: 2 }}>

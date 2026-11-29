@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { scheduledTime } from "@/lib/format";
 import { playSuccess } from "@/lib/audio-juice";
 
 const DEPOT_ENTRY_POSITION = [-18, 0.1, -5.5];
@@ -114,7 +115,7 @@ export default function Logistics3DSimulation({
     : "sample-route";
   const remainingDistance = distanceLabel(distanceRemainingKm);
   const etaLabel = etaStart && etaEnd
-    ? `${new Date(etaStart).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}–${new Date(etaEnd).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+    ? `${scheduledTime(etaStart)}–${scheduledTime(etaEnd)}`
     : "Chưa có giờ dự kiến";
 
   // Sync stateRef

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import PaymentSupport from "@/components/PaymentSupport";
 import { QRCodeSVG } from "qrcode.react";
 import { api, vnd } from "@/lib/api";
-import { dateLabel, dateTime } from "@/lib/format";
+import { dateLabel, dateTime, scheduledTime } from "@/lib/format";
 import { OrderBadge } from "@/components/ui";
 import RouteStrip from "@/components/RouteStrip";
 import Logistics3DSimulation from "./Logistics3DSimulation";
@@ -72,7 +72,7 @@ export default function RemoteTracking({ tracking, proofRequest, paymentRequest 
 
   const [view3D, setView3D] = useState(false);
   const time = (value) =>
-    value ? new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—";
+    scheduledTime(value);
   const instructions = tracking.payment_instructions;
   const distanceLabel = formatDistance(tracking.distance_remaining_km);
   const strip =

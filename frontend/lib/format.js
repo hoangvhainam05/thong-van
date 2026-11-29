@@ -54,6 +54,11 @@ export const dateTime = (iso) => {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
+// Planned route timestamps are stored as UTC-shaped values representing Vietnam wall-clock time.
+export const scheduledTime = (iso) => iso
+  ? new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })
+  : "—";
+
 export const ago = (iso) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return "vừa xong";

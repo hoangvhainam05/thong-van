@@ -22,7 +22,7 @@ import { DeliveryDelayService } from './delivery-delay.service';
 import { PaymentSupportService } from './payment-support.service';
 import { AuthGuard, AuthRequest, RequirePermission } from '../auth/auth.guard';
 import { OrderStatus } from '../database/entities';
-import { CreateOrderDto, LocationUpdateDto, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
+import { CreateOrderDto, LocationUpdateDto, OrderDetailsUpdateDto, PaymentUpdateDto, PriorityUpdateDto, RequestInfoDto, ShippingQuoteDto, StatusUpdateDto } from './order.dto';
 import { PayosService } from './payos.service';
 import { OrdersService } from './orders.service';
 
@@ -145,6 +145,13 @@ export class OrdersController {
     @Body() body: LocationUpdateDto,
   ) {
     return this.orders.updateLocation(orderId, body);
+  }
+
+  @Patch(':orderId/details')
+  @UseGuards(AuthGuard)
+  @RequirePermission('order.confirm')
+  updateDetails(@Param('orderId', ParseIntPipe) orderId: number, @Body() body: OrderDetailsUpdateDto) {
+    return this.orders.updateDetails(orderId, body);
   }
 
   @Patch(':orderId/priority')

@@ -4,6 +4,7 @@ import CancelOrderModal from "@/components/CancelOrderModal";
 import LocationPicker from "@/components/LocationPicker";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api, loadToken, resolveUrl } from "@/lib/api";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -16,6 +17,7 @@ import { AdminTableSkeleton, Empty, OrderBadge, Seg, Tabs } from "@/components/u
 const PAGE = 30;
 
 function Orders() {
+  const router = useRouter();
   const { state, can, actions } = useStore();
   const params = useSearchParams();
   const [supportRequests, setSupportRequests] = useState([]), [supportError, setSupportError] = useState('');
@@ -100,7 +102,22 @@ function Orders() {
               <tbody>
                 {shown.map((o) => {
                   return (
-                    <tr key={o.id} className={sel.includes(o.id) ? "selected" : ""}>
+                    <tr
+                      key={o.id}
+                      className={`order-row-clickable ${sel.includes(o.id) ? "selected" : ""}`}
+                      role="link"
+                      tabIndex={0}
+                      aria-label={`Mở chi tiết đơn ${o.code}`}
+                      onClick={(event) => {
+                        if (event.target.closest("a, button, input, select, textarea, label")) return;
+                        router.push(`/admin/orders/${o.id}`);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+                        event.preventDefault();
+                        router.push(`/admin/orders/${o.id}`);
+                      }}
+                    >
                       {can("order.confirm") && <td><input type="checkbox" aria-label={`Chọn ${o.code}`} checked={sel.includes(o.id)} onChange={() => toggle(o.id)} /></td>}
                       <td><Link href={`/admin/orders/${o.id}`} className="strong" style={{ color: "var(--road)" }}>{o.code}</Link></td>
                       <td>{o.customerName}<div className="tiny muted">{o.phone}</div></td>

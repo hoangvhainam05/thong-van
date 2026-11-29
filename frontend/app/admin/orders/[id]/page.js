@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PAYMENT_METHOD, useStore } from "@/lib/store";
-import { dateLabel, dateTime, vnd } from "@/lib/format";
+import { dateLabel, dateTime, vnd, ymd } from "@/lib/format";
 import { api, loadToken } from "@/lib/api";
 import { Can, RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
@@ -29,6 +29,9 @@ function Detail() {
   const [qrLoading, setQrLoading] = useState(false);
   const [qrError, setQrError] = useState("");
   const [clock, setClock] = useState(Date.now());
+  const [editDetails, setEditDetails] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState("");
   const o = state.orders.find((x) => x.id === Number(id));
   useEffect(() => {
     if (!o?.serverId || o.source !== "COUNTER" || !["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID" || o.status === "CANCELLED") return;
@@ -66,6 +69,30 @@ function Detail() {
     } catch (error) { setQrError(error.message || "Không tạo được mã QR thanh toán."); }
     finally { setQrLoading(false); }
   };
+  const saveOrderDetails = async () => {
+    setEditBusy(true);
+    setEditError("");
+    try {
+      await api(`/api/orders/${o.serverId}/details`, {
+        method: "PATCH",
+        token: loadToken(),
+        body: {
+          customer_name: editDetails.customerName.trim(),
+          phone: editDetails.phone.trim(),
+          address: editDetails.address.trim(),
+          delivery_date: editDetails.deliveryDate,
+          time_window_start: editDetails.start,
+          time_window_end: editDetails.end,
+          note: editDetails.note,
+        },
+      });
+      await actions.loadOrder(o.id);
+      setEditDetails(null);
+    } catch (error) { setEditError(error.message || "Không lưu được thông tin đơn."); }
+    finally { setEditBusy(false); }
+  };
+  const displayName = o?.isGift ? o.customerName : (o?.recipientName || o?.customerName);
+  const displayPhone = o?.isGift ? o.phone : (o?.recipientPhone || o?.phone);
 
   return (
     <>
@@ -73,6 +100,7 @@ function Detail() {
       <PageHead title={`Đơn ${o.code}`} sub={`Đặt lúc ${dateTime(o.createdAt)}, giao ${dateLabel(o.deliveryDate).toLowerCase()} khung ${o.window.start}–${o.window.end}`}>
         <OrderBadge status={o.status} />
         <Can perm="order.confirm">
+          {["PENDING", "CONFIRMED", "READY"].includes(o.status) && !o.routeId && <button className="btn secondary" onClick={() => { setEditError(""); setEditDetails({ customerName: o.recipientName || o.customerName, phone: o.recipientPhone || o.phone, address: o.address, deliveryDate: o.deliveryDate, start: o.window.start, end: o.window.end, note: o.note || "" }); }}>Sửa thông tin đơn</button>}
           {["BANK", "PAYOS"].includes(o.payment.method) && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
           {o.status === "PENDING" && (o.payment.method !== "BANK" || o.payment.status === "PAID") && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
           {o.status === "CONFIRMED" && <button className="btn" onClick={() => actions.markReady([o.id])}>Đã chuẩn bị hàng</button>}
@@ -140,8 +168,8 @@ function Detail() {
           )}
           <section className="panel panel-pad stack-sm small">
             <h3>Khách hàng</h3>
-            <div><b>{o.customerName}</b></div>
-            <div><a href={`tel:${o.phone}`} style={{ color: "var(--road)" }}>{o.phone}</a></div>
+            <div><b>{displayName}</b></div>
+            <div><a href={`tel:${displayPhone}`} style={{ color: "var(--road)" }}>{displayPhone}</a></div>
             <div className="muted">{PAYMENT_METHOD[o.payment.method]}, {o.payment.status === "PAID" ? "đã thanh toán" : "chưa thanh toán"}</div>
             {o.isGift && <div className="notice">Đơn đặt hộ · Người nhận: <b>{o.recipientName}</b> · <a href={`tel:${o.recipientPhone}`}>{o.recipientPhone}</a></div>}
             {o.source === "COUNTER" && <div className="tiny muted">Đơn nhập tại quầy</div>}
@@ -156,6 +184,22 @@ function Detail() {
       </div>
 
       {cancel && <CancelOrderModal order={o} onClose={() => setCancel(null)} />}
+
+      {editDetails && <Modal title={`Sửa thông tin ${o.code}`} onClose={() => !editBusy && setEditDetails(null)} footer={<><button className="btn secondary" disabled={editBusy} onClick={() => setEditDetails(null)}>Huỷ</button><button className="btn" disabled={editBusy} onClick={saveOrderDetails}>{editBusy ? "Đang lưu…" : "Lưu thay đổi"}</button></>}>
+        <div className="form-grid">
+          <Field label="Tên khách nhận hàng"><input className="input" maxLength={120} value={editDetails.customerName} onChange={(event) => setEditDetails({ ...editDetails, customerName: event.target.value })} /></Field>
+          <Field label="Số điện thoại"><input className="input" type="tel" maxLength={11} value={editDetails.phone} onChange={(event) => setEditDetails({ ...editDetails, phone: event.target.value })} /></Field>
+          <Field label="Địa chỉ giao" full><input className="input" maxLength={255} value={editDetails.address} onChange={(event) => setEditDetails({ ...editDetails, address: event.target.value })} /></Field>
+          <Field label="Ngày giao"><input className="input" type="date" min={ymd()} value={editDetails.deliveryDate} onChange={(event) => setEditDetails({ ...editDetails, deliveryDate: event.target.value })} /></Field>
+          <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Field label="Từ"><input className="input" type="time" value={editDetails.start} onChange={(event) => setEditDetails({ ...editDetails, start: event.target.value })} /></Field>
+            <Field label="Đến"><input className="input" type="time" value={editDetails.end} onChange={(event) => setEditDetails({ ...editDetails, end: event.target.value })} /></Field>
+          </div>
+          <Field label="Ghi chú" full><textarea className="input" rows={3} maxLength={255} value={editDetails.note} onChange={(event) => setEditDetails({ ...editDetails, note: event.target.value })} /></Field>
+          {editError && <div className="notice bad full">{editError}</div>}
+          <p className="small muted full">Đổi địa chỉ sẽ xóa vị trí ghim hiện tại; hãy ghim lại trước khi xếp tuyến.</p>
+        </div>
+      </Modal>}
 
       {infoRequest != null && (
         <Modal title={`Yêu cầu bổ sung cho ${o.code}`} onClose={() => setInfoRequest(null)}

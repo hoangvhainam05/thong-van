@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api, loadToken } from "@/lib/api";
-import { dateLabel, num } from "@/lib/format";
+import { dateLabel, num, scheduledTime } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import RouteMap from "@/components/RouteMap";
@@ -62,7 +62,7 @@ function RouteDetail() {
           <td><b>{stop.order_code}</b><div className="tiny muted">{stop.customer_name}</div></td>
           <td>{stop.address}</td>
           <td>{stop.time_window}</td>
-          <td>{new Date(stop.planned_arrival).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</td>
+          <td>{scheduledTime(stop.planned_arrival)}</td>
           <td><OrderBadge status={stop.order_status} /></td>
         </tr>)}</tbody>
       </table></div>

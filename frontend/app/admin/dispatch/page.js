@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import confetti from "canvas-confetti";
 import { useStore } from "@/lib/store";
 import { api, loadToken } from "@/lib/api";
-import { dateLabel, num, ymd } from "@/lib/format";
+import { dateLabel, num, scheduledTime, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import DatePickerModal from "@/components/DatePickerModal";
@@ -1196,10 +1196,7 @@ function Dispatch() {
                             </div>
                           </div>
                           <div className="right small">
-                            {new Date(stop.planned_arrival).toLocaleTimeString("vi-VN", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                            {scheduledTime(stop.planned_arrival)}
                           </div>
                           {route.status === "DRAFT" && can("route.dispatch") && (
                             <div className="row">

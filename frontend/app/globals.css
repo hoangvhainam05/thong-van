@@ -1326,6 +1326,15 @@ table.table {
   transition: background var(--duration-fast) var(--ease);
 }
 
+.table tbody tr.order-row-clickable {
+  cursor: pointer;
+}
+
+.table tbody tr.order-row-clickable:focus-visible td {
+  outline: 2px solid var(--road);
+  outline-offset: -2px;
+}
+
 .table tbody tr:hover td {
   background: var(--paper-hover);
   color: var(--ink);

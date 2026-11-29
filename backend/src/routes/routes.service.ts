@@ -725,5 +725,6 @@ function shortTime(value: string): string {
 
 function localMidnight(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day);
+  // Store planned local wall-clock times in UTC-shaped DATETIME values so clients don't add the VN offset twice.
+  return new Date(Date.UTC(year, month - 1, day));
 }

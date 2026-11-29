@@ -193,6 +193,36 @@ export class LocationUpdateDto {
   address?: string;
 }
 
+export class OrderDetailsUpdateDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  customer_name!: string;
+
+  @IsString()
+  @Matches(/^0\d{9,10}$/)
+  phone!: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(255)
+  address!: string;
+
+  @IsDateString()
+  delivery_date!: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/)
+  time_window_start!: string;
+
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/)
+  time_window_end!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  note?: string;
+}
+
 export class PaymentUpdateDto {
   @IsIn(['PAID'])
   status!: 'PAID';
