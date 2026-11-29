@@ -28,6 +28,8 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
 } from "lucide-react";
 
@@ -72,6 +74,7 @@ function Frame({ children }) {
   const router = useRouter();
   const { state, user, can, actions } = useStore();
   const [open, setOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [clock, setClock] = useState("");
 
   useEffect(() => {
@@ -82,7 +85,7 @@ function Frame({ children }) {
   }, []);
 
   return (
-    <div className="admin">
+    <div className={`admin ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       {/* Mobile Drawer Backdrop */}
       <div
         className={`admin-sidebar-backdrop ${open ? "open" : ""}`}
@@ -90,7 +93,7 @@ function Frame({ children }) {
         aria-hidden="true"
       />
 
-      <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Menu quản trị">
+      <aside id="admin-sidebar" className={`sidebar ${open ? "open" : ""}`} aria-label="Menu quản trị">
         <div className="sidebar-head row between" style={{ alignItems: "center", marginBottom: 12 }}>
           <Link href="/admin" className="logo" onClick={() => {  setOpen(false); }}>
             <img className="logo-image" src="/brand-logo.png" alt="Thông Vân — Quản trị" />
@@ -206,6 +209,18 @@ function Frame({ children }) {
             aria-label="Mở menu quản trị"
           >
             <Menu size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="btn ghost admin-sidebar-toggle"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            aria-label={sidebarCollapsed ? "Mở sidebar" : "Đóng sidebar"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="admin-sidebar"
+            title={sidebarCollapsed ? "Mở sidebar" : "Đóng sidebar"}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
 
           <span className="admin-top-brand hide-desktop">Quản trị</span>
