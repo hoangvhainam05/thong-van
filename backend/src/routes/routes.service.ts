@@ -195,9 +195,9 @@ export class RoutesService {
         (sum, item) => sum + item.product.installMinutes * item.quantity,
         0,
       ),
-      volumeM3: order.volumeM3 == null ? (order.items || []).reduce(
+      volumeM3: (order.items || []).reduce(
         (sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0,
-      ) : Number(order.volumeM3),
+      ),
       weightKg: order.weightKg == null ? (order.items || []).reduce(
         (sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0,
       ) : Number(order.weightKg),
@@ -601,7 +601,7 @@ export class RoutesService {
       orderId: order.id, lat: Number(order.lat), lng: Number(order.lng),
       twStart: timeToMinutes(order.timeWindowStart), twEnd: timeToMinutes(order.timeWindowEnd),
       serviceMin: UNLOAD_MINUTES + (order.items || []).reduce((sum, item) => sum + item.product.installMinutes * item.quantity, 0),
-      volumeM3: order.volumeM3 == null ? (order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0) : Number(order.volumeM3),
+      volumeM3: (order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0),
       weightKg: order.weightKg == null ? (order.items || []).reduce((sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0) : Number(order.weightKg),
       urgent: order.isUrgent,
       deliveryType: order.deliveryType,
@@ -664,9 +664,9 @@ export class RoutesService {
       driver_name: route.driver?.name || null,
       total_km: Number(route.totalKm),
       total_minutes: route.totalMinutes,
-      total_volume_m3: Number((route.stops || []).reduce((sum, stop) => sum + (stop.order.volumeM3 == null
-        ? (stop.order.items || []).reduce((itemSum, item) => itemSum + Number(item.product.volumeM3) * item.quantity, 0)
-        : Number(stop.order.volumeM3)), 0).toFixed(4)),
+      total_volume_m3: Number((route.stops || []).reduce((sum, stop) => sum + (stop.order.items || []).reduce(
+        (itemSum, item) => itemSum + Number(item.product.volumeM3) * item.quantity, 0,
+      ), 0).toFixed(4)),
       total_weight_kg: Number((route.stops || []).reduce((sum, stop) => sum + (stop.order.weightKg == null
         ? (stop.order.items || []).reduce((itemSum, item) => itemSum + Number(item.product.weightKg) * item.quantity, 0)
         : Number(stop.order.weightKg)), 0).toFixed(3)),
@@ -684,14 +684,10 @@ export class RoutesService {
         customer_name: stop.order.recipientName || stop.order.customer.name,
         phone: stop.order.recipientPhone || stop.order.customer.phone,
         items: (stop.order.items || []).map(item => {
-          const packages = stop.order.packageDetails?.filter(detail => detail.productId === item.product.id) || [];
-          const packageQuantity = packages.reduce((sum, detail) => sum + detail.quantity, 0);
-          const volume = packageQuantity === item.quantity
-            ? packages.reduce((sum, detail) => sum + detail.lengthCm * detail.widthCm * detail.heightCm * detail.quantity / 1_000_000, 0)
-            : stop.order.volumeM3 == null ? Number(item.product.volumeM3) * item.quantity : null;
+          const volume = Number(item.product.volumeM3) * item.quantity;
           return { name: item.product.name, quantity: item.quantity, install_minutes: item.product.installMinutes, volume_m3: volume };
         }),
-        volume_m3: stop.order.volumeM3 == null ? (stop.order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0) : Number(stop.order.volumeM3),
+        volume_m3: (stop.order.items || []).reduce((sum, item) => sum + Number(item.product.volumeM3) * item.quantity, 0),
         weight_kg: stop.order.weightKg == null ? (stop.order.items || []).reduce((sum, item) => sum + Number(item.product.weightKg) * item.quantity, 0) : Number(stop.order.weightKg),
         note: stop.order.note,
         payment_method: stop.order.paymentMethod,

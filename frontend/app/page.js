@@ -25,7 +25,8 @@ export default function HomePage() {
   const active = (state?.products || []).filter((p) => p.active);
   const deals = active
     .filter((p) => p.oldPrice)
-    .sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice);
+    .sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice)
+    .slice(0, 2);
   const heroDeals = deals.slice(0, 12);
   const dealPages = [];
   for (let i = 0; i < heroDeals.length; i += 3) {
@@ -33,7 +34,7 @@ export default function HomePage() {
   }
   const featuredPageCount = dealPages.length;
   const currentFeaturedPage = featuredPageCount ? featuredPage % featuredPageCount : 0;
-  const best = [...active].sort((a, b) => b.sold - a.sold).slice(0, 12);
+  const best = [...active].sort((a, b) => b.sold - a.sold).slice(0, 2);
 
   useEffect(() => {
     if (featuredPageCount < 2 || isHoveredBanner) return;

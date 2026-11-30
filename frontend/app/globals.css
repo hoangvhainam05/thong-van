@@ -1532,6 +1532,58 @@ table.table {
   color: #34d399;
 }
 
+/* Admin report filters and KPI values */
+.report-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.report-filter-presets {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.report-filter-presets .btn {
+  min-height: 42px;
+}
+
+.report-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+}
+
+.report-kpis .kpi {
+  min-width: 0;
+}
+
+.report-kpis .value {
+  font-size: clamp(20px, 1.5vw, 30px);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .report-filters,
+  .report-filter-presets {
+    align-items: stretch;
+  }
+
+  .report-filter-presets {
+    width: 100%;
+  }
+
+  .report-date-field {
+    flex: 1 1 140px;
+  }
+}
+
 /* ==========================================================================
    TOASTS & MODALS (POPUP DIALOGS)
    ========================================================================== */
