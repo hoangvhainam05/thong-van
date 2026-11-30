@@ -15,6 +15,7 @@ import OrderTimeline from "@/components/OrderTimeline";
 import { AdminOrderDetailSkeleton, Empty, Field, Loading, Modal, OrderBadge } from "@/components/ui";
 import { useCategories } from "@/lib/categories";
 
+const formatMoneyInput = (value) => String(value ?? "").replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
 function Detail() {
   const { id } = useParams();
@@ -45,7 +46,7 @@ function Detail() {
   async function saveExternalQuote(event) {
     event.preventDefault(); setExternalBusy(true); setExternalError(""); setExternalMessage("");
     try {
-      const result = await api(`/api/orders/${id}/external-shipping`, { method: "PATCH", token: loadToken(), body: { ...externalForm, shipping_fee: Number(externalForm.shipping_fee) } });
+      const result = await api(`/api/orders/${id}/external-shipping`, { method: "PATCH", token: loadToken(), body: { ...externalForm, shipping_fee: Number(externalForm.shipping_fee.replace(/\./g, "")) } });
       await actions.loadOrder(Number(id));
       setExternalMessage(result.external_quote_email_status === "sent" ? (result.payment_method === "PAYOS" ? "Đã lưu phí, tạo mã QR PayOS và gửi email thanh toán cho khách." : "Đã lưu và gửi email báo phí cho khách.") : "Đã lưu báo phí nhưng chưa gửi được email. Vui lòng liên hệ khách để xác nhận.");
     } catch (error) { setExternalError(error.message); } finally { setExternalBusy(false); }
@@ -92,7 +93,7 @@ function Detail() {
   }
   useEffect(() => {
     if (!o?.externalCarrier) return;
-    setExternalForm({ shipping_fee: String(o.shippingFee ?? ""), carrier: o.externalCarrier, tracking_code: o.externalTrackingCode, delivery_estimate: o.externalDeliveryEstimate, staff_note: o.externalStaffNote || "" });
+    setExternalForm({ shipping_fee: formatMoneyInput(o.shippingFee), carrier: o.externalCarrier, tracking_code: o.externalTrackingCode, delivery_estimate: o.externalDeliveryEstimate, staff_note: o.externalStaffNote || "" });
   }, [o?.serverId, o?.externalCarrier, o?.externalTrackingCode, o?.externalDeliveryEstimate]);
   useEffect(() => {
     if (!o?.serverId || o.source !== "COUNTER" || !["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID" || o.status === "CANCELLED") return;
@@ -182,7 +183,7 @@ function Detail() {
             {o.externalCarrier && <p className="small">{o.externalCarrier} · {o.externalTrackingCode} · {vnd(o.shippingFee)} · {o.externalDeliveryEstimate}</p>}
             {o.status === "PENDING" && o.payment.status !== "PAID" && o.externalCarrier && <Can perm="order.confirm"><div className="row"><span className="small muted">Thanh toán: {o.payment.method === "PAYOS" ? "Thanh toán online" : "COD"}</span><button type="button" className="btn secondary sm" disabled={externalBusy} onClick={() => changeExternalPayment(o.payment.method === "PAYOS" ? "COD" : "PAYOS")}>Đổi sang {o.payment.method === "PAYOS" ? "COD" : "thanh toán online"}</button></div></Can>}
             {o.status === "PENDING" && o.payment.status !== "PAID" && !(o.payment.method === "PAYOS" && o.externalShippingStatus === "AWAITING_PAYMENT") && <Can perm="order.confirm"><form className="stack-sm" onSubmit={saveExternalQuote}>
-              <label className="field"><span>Phí giao hàng (₫)</span><input className="input" type="number" min="0" step="1" required value={externalForm.shipping_fee} onChange={(e) => setExternalForm({ ...externalForm, shipping_fee: e.target.value })} /></label>
+              <label className="field"><span>Phí giao hàng (₫)</span><input className="input" type="text" inputMode="numeric" required value={externalForm.shipping_fee} onChange={(e) => setExternalForm({ ...externalForm, shipping_fee: formatMoneyInput(e.target.value) })} /></label>
               <label className="field"><span>Đơn vị vận chuyển</span><input className="input" required maxLength={120} value={externalForm.carrier} onChange={(e) => setExternalForm({ ...externalForm, carrier: e.target.value })} /></label>
               <label className="field"><span>Mã vận đơn</span><input className="input" required maxLength={120} value={externalForm.tracking_code} onChange={(e) => setExternalForm({ ...externalForm, tracking_code: e.target.value })} /></label>
               <label className="field"><span>Thời gian giao dự kiến</span><input className="input" required maxLength={255} value={externalForm.delivery_estimate} onChange={(e) => setExternalForm({ ...externalForm, delivery_estimate: e.target.value })} /></label>
