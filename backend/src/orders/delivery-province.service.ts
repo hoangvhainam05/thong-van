@@ -21,7 +21,7 @@ function province(value: any): Province {
 function normalizedName(value: string) {
   return value.normalize('NFD').toLocaleLowerCase('vi-VN')
     .replace(/\p{Diacritic}/gu, '').replace(/đ/gu, 'd')
-    .replace(/^(?:tỉnh|thành phố|tp\.?)\s*/u, '').trim();
+    .replace(/^(?:tinh|thanh pho|tp\.?)\s*/u, '').trim();
 }
 
 export function sameProvince(left: Province, right: Province): boolean {
