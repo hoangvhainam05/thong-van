@@ -1,6 +1,6 @@
 /* Trợ lý tư vấn mua hàng (AI). Màu xanh biển chỉ dẫn; không dùng vàng tín hiệu. */
 .assistant-launch-button {
-  width: 56px; height: 56px; min-width: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; gap: 0;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; gap: 0;
   color: #fff; font: inherit; line-height: 1; cursor: pointer;
   background: linear-gradient(135deg, #3b82f6, #2563eb); box-shadow: 0 8px 24px rgba(37, 99, 235, .34);
   transition: transform .18s ease, box-shadow .18s ease;
@@ -93,7 +93,7 @@
 .assistant-link { padding: 0; border: 0; background: none; color: var(--road, #1b4f8c); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 700px) {
-  .assistant-launch-button { width: 52px; height: 52px; min-width: 52px; min-height: 52px; padding: 0; }
+  .assistant-launch-button { width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 0; }
   .assistant-panel { left: 8px; right: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); height: min(620px, calc(100dvh - 24px)); min-height: 320px; }
   .assistant-messages { padding: 12px; }
   .assistant-bubble { max-width: 94%; }
