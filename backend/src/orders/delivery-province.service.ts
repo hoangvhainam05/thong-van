@@ -2,19 +2,26 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 type Province = { countryCode: string; stateCode: string | null; state: string };
 
+const provinceLevelCities = new Set(['ha noi', 'ho chi minh', 'da nang', 'hai phong', 'can tho', 'hue']);
+
 function province(value: any): Province {
   const countryCode = String(value?.country_code || '').toLowerCase();
   const stateCode = typeof value?.state_code === 'string' && value.state_code.trim()
     ? value.state_code.trim().toUpperCase() : null;
-  // Some reverse-geocoding results include an ISO subdivision code but omit
-  // the display name. The code still identifies the province reliably.
-  const state = String(value?.state || value?.state_name || stateCode || '').trim();
+  const city = String(value?.city || '').trim();
+  const normalizedCity = normalizedName(city);
+  // Geoapify may return Vietnam's centrally governed cities as `city` and omit
+  // `state`; in that case the city itself is the province-level region.
+  const cityAsProvince = countryCode === 'vn' && provinceLevelCities.has(normalizedCity) ? city : '';
+  const state = String(value?.state || value?.state_name || stateCode || cityAsProvince).trim();
   if (countryCode !== 'vn' || !state) throw new ServiceUnavailableException('Không xác định được tỉnh của địa chỉ. Vui lòng kiểm tra lại vị trí.');
   return { countryCode, stateCode, state };
 }
 
 function normalizedName(value: string) {
-  return value.normalize('NFC').toLocaleLowerCase('vi-VN').replace(/^(tỉnh|thành phố)\s+/u, '').trim();
+  return value.normalize('NFD').toLocaleLowerCase('vi-VN')
+    .replace(/\p{Diacritic}/gu, '').replace(/đ/gu, 'd')
+    .replace(/^(?:tỉnh|thành phố|tp\.?)\s*/u, '').trim();
 }
 
 export function sameProvince(left: Province, right: Province): boolean {
