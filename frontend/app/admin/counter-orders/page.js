@@ -35,6 +35,7 @@ const FIELD_ID = {
   customerName: "counter-customer-name",
   phone: "counter-phone",
   address: "counter-address",
+  location: "counter-location",
   deliveryDate: "counter-delivery-date",
   product: "counter-product",
   quantity: "counter-quantity",
@@ -112,6 +113,9 @@ function CounterOrders() {
     }
     if (counter.address.trim().length < 5 || counter.address.trim().length > 255) {
       nextErrors.address = "Địa chỉ cần có từ 5 đến 255 ký tự.";
+    }
+    if (!Number.isFinite(Number(counter.lat)) || !Number.isFinite(Number(counter.lng)) || Number(counter.lat) === 0 || Number(counter.lng) === 0) {
+      nextErrors.location = "Vui lòng chọn vị trí giao hàng trên bản đồ.";
     }
     if (!counter.deliveryDate || counter.deliveryDate < today) {
       nextErrors.deliveryDate = "Chọn ngày giao từ hôm nay trở đi.";
@@ -200,7 +204,8 @@ function CounterOrders() {
               {errors.address && <small id="counter-address-error" style={{ color: "var(--stop)" }}>{errors.address}</small>}
             </Field>
             <div className="full">
-              <button type="button" className="btn secondary" onClick={() => setPickerOpen(true)}>{counter.lat != null ? "Đã ghim vị trí · Chọn lại" : "Chọn vị trí trên bản đồ (không bắt buộc)"}</button>
+              <button id={FIELD_ID.location} type="button" className="btn secondary" aria-invalid={Boolean(errors.location)} aria-describedby={errors.location ? "counter-location-error" : undefined} onClick={() => setPickerOpen(true)}>{counter.lat != null && counter.lng != null ? "Đã ghim vị trí · Chọn lại" : "Chọn vị trí trên bản đồ (bắt buộc)"}</button>
+              {errors.location && <small id="counter-location-error" style={{ display: "block", color: "var(--stop)", marginTop: 6 }}>{errors.location}</small>}
             </div>
 
             <Field label="Sản phẩm">
@@ -266,7 +271,7 @@ function CounterOrders() {
           <span className="counter-product-info"><b>{item.name}</b><small>{item.brand || item.sku || ""}</small><small>{item.categoryName || item.category || ""}</small><strong>{vnd(item.price)}</strong><small className={item.stock < 5 ? "low-stock" : ""}>{item.stock > 0 ? `Còn ${item.stock} sản phẩm` : "Hết hàng"} · {item.volume ?? "—"} m³</small></span>
         </button>)}{selectableProducts.length === 0 && <div className="counter-product-empty">Không tìm thấy sản phẩm phù hợp.</div>}</div>
       </Modal>}
-      {pickerOpen && <LocationPicker initial={counter} onClose={() => setPickerOpen(false)} onSelect={(location) => { setCounter((current) => ({ ...current, ...location, address: location.address || current.address })); setPickerOpen(false); setSuccessOrder(null); }} />}
+      {pickerOpen && <LocationPicker initial={counter} onClose={() => setPickerOpen(false)} onSelect={(location) => { setCounter((current) => ({ ...current, ...location, address: location.address || current.address })); setErrors((current) => { const next = { ...current }; delete next.location; return next; }); setPickerOpen(false); setSuccessOrder(null); }} />}
     </>
   );
 }

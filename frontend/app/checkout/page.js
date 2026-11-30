@@ -184,10 +184,10 @@ function Checkout() {
   }, [quoteKey]);
 
   useEffect(() => {
-    if (deliveryType === "STANDARD" && shippingQuote?.deliveryWindowDate && date < shippingQuote.deliveryWindowDate) {
+    if (deliveryType === "STANDARD" && shippingQuote?.deliveryRegion !== "OUTSIDE" && shippingQuote?.deliveryWindowDate && date < shippingQuote.deliveryWindowDate) {
       setDate(shippingQuote.deliveryWindowDate);
     }
-  }, [deliveryType, shippingQuote?.deliveryWindowDate, date]);
+  }, [deliveryType, shippingQuote?.deliveryRegion, shippingQuote?.deliveryWindowDate, date]);
 
   const expressDescription = quoteLoading
     ? "Đang tính thời gian nhận hàng theo địa chỉ và kiện hàng…"
@@ -195,10 +195,11 @@ function Checkout() {
       ? "Giao ngay, dự kiến nhận hàng trong khoảng 1–2 tiếng."
       : shippingQuote?.expressEligibility?.reasons?.join(" ") || "Chọn địa chỉ và ghim vị trí để kiểm tra giao hỏa tốc.";
   const earliestStandardDate = addDays(ymd(), 1);
+  const isOutsideDelivery = shippingQuote?.deliveryRegion === "OUTSIDE";
   const isSelectedWindowTooEarly = (window) => deliveryType === "STANDARD" && date === ymd() && window.start && window.start < "13:00";
 
   useEffect(() => {
-    if (deliveryType !== "STANDARD") return;
+    if (deliveryType !== "STANDARD" || isOutsideDelivery) return;
     if (date < earliestStandardDate) { setDate(earliestStandardDate); return; }
     const selected = WINDOWS.find((window) => window.id === win);
     if (selected && isSelectedWindowTooEarly(selected)) {
@@ -208,7 +209,7 @@ function Checkout() {
       defaultWindowFallback.current = false;
       setWin("day");
     }
-  }, [deliveryType, date, earliestStandardDate, win]);
+  }, [deliveryType, date, earliestStandardDate, win, isOutsideDelivery]);
 
   if (catalogStatus === 'loading' || shippingStatus === 'loading') return <CheckoutSkeleton />;
   if (catalogStatus !== 'ready' || shippingStatus !== 'ready') return <div className="notice bad">Không tải được sản phẩm hoặc phí giao hàng. Vui lòng tải lại trang.</div>;
@@ -253,9 +254,9 @@ function Checkout() {
     if (deliveryType === "EXPRESS" && !shippingQuote.expressEligibility?.eligible) {
       return setError(shippingQuote.expressEligibility?.reasons?.join(" ") || "Đơn chưa đủ điều kiện giao hỏa tốc.");
     }
-    const w = deliveryType === "EXPRESS" ? { start: "08:00", end: "18:00" } : WINDOWS.find((x) => x.id === win);
-    if (!w?.start || !w?.end || w.start < "08:00" || w.end > "18:00" || (Number(w.end.slice(0, 2)) * 60 + Number(w.end.slice(3, 5))) - (Number(w.start.slice(0, 2)) * 60 + Number(w.start.slice(3, 5))) < 60) return setError("Vui lòng chọn khung giờ từ 08:00 đến 18:00, dài ít nhất 1 tiếng.");
-    if (isSelectedWindowTooEarly(w)) return setError("Đơn giao trong ngày chỉ được chọn khung giờ từ 13:00.");
+    const w = isOutsideDelivery || deliveryType === "EXPRESS" ? { start: "08:00", end: "18:00" } : WINDOWS.find((x) => x.id === win);
+    if (!isOutsideDelivery && (!w?.start || !w?.end || w.start < "08:00" || w.end > "18:00" || (Number(w.end.slice(0, 2)) * 60 + Number(w.end.slice(3, 5))) - (Number(w.start.slice(0, 2)) * 60 + Number(w.start.slice(3, 5))) < 60)) return setError("Vui lòng chọn khung giờ từ 08:00 đến 18:00, dài ít nhất 1 tiếng.");
+    if (!isOutsideDelivery && isSelectedWindowTooEarly(w)) return setError("Đơn giao trong ngày chỉ được chọn khung giờ từ 13:00.");
     if (isGift && (!recipientName.trim() || !/^0\d{9,10}$/.test(recipientPhone))) {
       return setError("Nhập tên người nhận và số điện thoại hợp lệ cho đơn đặt hộ.");
     }
@@ -265,7 +266,7 @@ function Checkout() {
     requestIdRef.current ||= crypto.randomUUID();
     const order = await actions.placeOrder({
       address,
-      deliveryDate: date,
+      deliveryDate: isOutsideDelivery ? ymd() : date,
       deliveryType,
       window: { start: w.start, end: w.end },
       paymentMethod: paymentChoice,
@@ -517,9 +518,9 @@ function Checkout() {
           </section>
 
           <section className="panel">
-            <div className="panel-head"><h3>Ngày và khung giờ nhận hàng</h3></div>
+            <div className="panel-head"><h3>{isOutsideDelivery ? "Thời gian giao hàng" : "Ngày và khung giờ nhận hàng"}</h3></div>
             <div className="panel-body stack">
-              {deliveryType === "STANDARD" ? <div className="row" role="radiogroup" aria-label="Ngày giao">
+              {isOutsideDelivery ? <div className="notice">Đơn vị vận chuyển sẽ cập nhật thời gian giao hàng sau khi nhận đơn. Bạn không cần chọn ngày hoặc khung giờ.</div> : deliveryType === "STANDARD" ? <div className="row" role="radiogroup" aria-label="Ngày giao">
                 {days.map((d) => (
                   <button key={d} type="button" role="radio" aria-checked={date === d} className={`btn sm ${date === d ? "" : "secondary"}`} disabled={d < earliestStandardDate || (!!shippingQuote?.deliveryWindowDate && d < shippingQuote.deliveryWindowDate)} onClick={() => setDate(d)}>{d <= addDays(ymd(), 1) ? dateLabel(d) : `${new Date(d + "T00:00").toLocaleDateString("vi-VN", { weekday: "short" })} ${d.slice(8)}/${d.slice(5, 7)}`}</button>
                 ))}

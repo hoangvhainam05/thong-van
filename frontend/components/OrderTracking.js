@@ -29,7 +29,7 @@ export default function OrderTracking({ order, actions: extra }) {
         <section className="panel panel-pad stack">
           <div className="tracking-head-row">
             <div className="tracking-head-content">
-              <div className="small muted">Đơn {order.code} · giao {dateLabel(order.deliveryDate).toLowerCase()} · khung giờ bạn chọn {order.window.start}–{order.window.end}</div>
+              <div className="small muted">Đơn {order.code} · {order.deliveryRegion === "OUTSIDE" ? `thời gian giao: ${order.externalDeliveryEstimate || "đơn vị vận chuyển sẽ cập nhật"}` : `giao ${dateLabel(order.deliveryDate).toLowerCase()} · khung giờ bạn chọn ${order.window.start}–${order.window.end}`}</div>
               <h2 className="tracking-head-title">{headline.title}</h2>
               {headline.sub && <p className="muted" style={{ marginTop: 4 }}>{headline.sub}</p>}
             </div>

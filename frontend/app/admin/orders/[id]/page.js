@@ -13,11 +13,13 @@ import LocationPicker from "@/components/LocationPicker";
 import CancelOrderModal from "@/components/CancelOrderModal";
 import OrderTimeline from "@/components/OrderTimeline";
 import { AdminOrderDetailSkeleton, Empty, Field, Loading, Modal, OrderBadge } from "@/components/ui";
+import { useCategories } from "@/lib/categories";
 
 
 function Detail() {
   const { id } = useParams();
   const { state, actions } = useStore();
+  const { categories } = useCategories();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   useEffect(() => { actions.loadOrder(Number(id)).then(ok => { setFailed(!ok); setLoading(false); }); }, [id]);
@@ -36,6 +38,9 @@ function Detail() {
   const [externalError, setExternalError] = useState("");
   const [externalMessage, setExternalMessage] = useState("");
   const [externalBusy, setExternalBusy] = useState(false);
+  const [viewingProduct, setViewingProduct] = useState(null);
+  const [productModalLoading, setProductModalLoading] = useState(false);
+  const [productModalError, setProductModalError] = useState("");
   async function saveExternalQuote(event) {
     event.preventDefault(); setExternalBusy(true); setExternalError(""); setExternalMessage("");
     try {
@@ -54,6 +59,23 @@ function Detail() {
     } catch (error) { setExternalError(error.message); } finally { setExternalBusy(false); }
   }
   const o = state.orders.find((x) => x.id === Number(id));
+  async function openProductDetails(item) {
+    setProductModalError("");
+    const cached = state.products.find((product) => String(product.id) === String(item.productId));
+    if (cached) { setViewingProduct(cached); return; }
+    setViewingProduct({ id: item.productId, name: item.name });
+    setProductModalLoading(true);
+    try {
+      const products = await api("/api/products/admin", { token: loadToken() });
+      const product = Array.isArray(products) ? products.find((entry) => String(entry.id) === String(item.productId)) : null;
+      if (product) setViewingProduct(product);
+      else setProductModalError("Không tìm thấy thông tin đầy đủ của sản phẩm.");
+    } catch (error) {
+      setProductModalError(error.message || "Không tải được thông tin sản phẩm.");
+    } finally {
+      setProductModalLoading(false);
+    }
+  }
   useEffect(() => {
     if (!o?.externalCarrier) return;
     setExternalForm({ shipping_fee: String(o.shippingFee ?? ""), carrier: o.externalCarrier, tracking_code: o.externalTrackingCode, delivery_estimate: o.externalDeliveryEstimate, staff_note: o.externalStaffNote || "" });
@@ -161,7 +183,7 @@ function Detail() {
                 <thead><tr><th>Sản phẩm</th><th className="num">Đơn giá</th><th className="num">SL</th><th className="num">Thành tiền</th></tr></thead>
                 <tbody>
                   {o.items.map((it) => (
-                    <tr key={it.productId}><td>{it.name}</td><td className="num">{vnd(it.price)}</td><td className="num">{it.qty}</td><td className="num">{vnd(it.price * it.qty)}</td></tr>
+                    <tr key={it.productId}><td><button type="button" onClick={() => openProductDetails(it)} style={{ padding: 0, border: 0, background: "none", color: "var(--road)", font: "inherit", textAlign: "left", textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>{it.name}</button></td><td className="num">{vnd(it.price)}</td><td className="num">{it.qty}</td><td className="num">{vnd(it.price * it.qty)}</td></tr>
                   ))}
                   <tr><td colSpan={3} className="muted">Phí giao hàng</td><td className="num">{o.shippingFee ? vnd(o.shippingFee) : "Miễn phí"}</td></tr>
                   <tr><td colSpan={3}><b>Tổng cộng</b></td><td className="num"><b className="price">{vnd(o.total)}</b></td></tr>
@@ -254,7 +276,7 @@ function Detail() {
       {pickerOpen && loc && <LocationPicker initial={loc} onClose={() => setPickerOpen(false)} onSelect={(location) => { setLoc((current) => ({ ...current, ...location, address: location.address || current.address })); setPickerOpen(false); }} />}
       {loc && (
         <Modal title="Sửa vị trí giao hàng" onClose={() => setLoc(null)}
-          footer={<><button className="btn secondary" onClick={() => setLoc(null)}>Huỷ</button><button className="btn" onClick={() => {
+          footer={<><button className="btn secondary" onClick={() => setLoc(null)}>Huỷ</button><button className="btn" disabled={!Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || !Number(loc.lat) || !Number(loc.lng)} onClick={() => {
             const lat = Number(loc.lat), lng = Number(loc.lng);
             if (!lat || !lng) return;
             actions.setOrderLocation(o.id, lat, lng, loc.address);
@@ -265,8 +287,42 @@ function Detail() {
             <Field label="Vĩ độ"><input className="input" value={loc.lat} onChange={(e) => setLoc({ ...loc, lat: e.target.value })} placeholder="21.0xxx" /></Field>
             <Field label="Kinh độ"><input className="input" value={loc.lng} onChange={(e) => setLoc({ ...loc, lng: e.target.value })} placeholder="105.8xxx" /></Field>
             <button type="button" className="btn secondary full" onClick={() => setPickerOpen(true)}>Chọn vị trí trên bản đồ</button>
-            <p className="small muted full">Gọi khách xác nhận và kiểm tra lại địa chỉ trước khi lưu.</p>
+            <p className="small muted full">Cần có tọa độ vị trí giao hàng. Gọi khách xác nhận và kiểm tra lại địa chỉ trước khi lưu.</p>
           </div>
+        </Modal>
+      )}
+      {viewingProduct && (
+        <Modal wide title={viewingProduct.name} onClose={() => { setViewingProduct(null); setProductModalError(""); }} footer={<button className="btn secondary" onClick={() => { setViewingProduct(null); setProductModalError(""); }}>Đóng</button>}>
+          {productModalLoading ? <Loading /> : productModalError ? <div className="notice warn">{productModalError}</div> : <>
+            <div className="row" style={{ alignItems: "flex-start", gap: 24, flexWrap: "wrap" }}>
+              <div style={{ width: 220, minHeight: 180, flex: "none", display: "grid", placeItems: "center", border: "1px solid var(--line)", borderRadius: 12, padding: 12 }}>
+                {viewingProduct.imageUrl ? <img src={viewingProduct.imageUrl} alt={viewingProduct.name} style={{ width: "100%", maxHeight: 220, objectFit: "contain" }} /> : <span className="muted">Chưa có hình ảnh</span>}
+              </div>
+              <div style={{ flex: "1 1 300px" }}>
+                <div className="tiny muted">Mã sản phẩm: {viewingProduct.sku || "—"}</div>
+                <h3 style={{ margin: "8px 0" }}>{viewingProduct.name}</h3>
+                <div className="small muted">{viewingProduct.brand || "Chưa có hãng"} · {categories.find((category) => category.id === viewingProduct.category)?.name || viewingProduct.category || "Chưa phân loại"}</div>
+                <div className="row" style={{ marginTop: 14, gap: 18 }}><strong>{vnd(viewingProduct.price)}</strong>{viewingProduct.oldPrice > viewingProduct.price && <span className="strike">{vnd(viewingProduct.oldPrice)}</span>}</div>
+                <p style={{ whiteSpace: "pre-wrap" }}>{viewingProduct.description || "Chưa có mô tả sản phẩm."}</p>
+                {(viewingProduct.images || []).length > 1 && <div className="row" style={{ flexWrap: "wrap", marginTop: 12 }}>{viewingProduct.images.map((image, index) => <img key={`${image.imageUrl}-${index}`} src={image.imageUrl} alt={`${viewingProduct.name} ${index + 1}`} style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} />)}</div>}
+              </div>
+            </div>
+            <div className="form-grid" style={{ marginTop: 20 }}>
+              <div><span className="tiny muted">Giá nhập</span><div>{viewingProduct.costPrice == null ? "—" : vnd(viewingProduct.costPrice)}</div></div>
+              <div><span className="tiny muted">Tồn kho</span><div>{viewingProduct.stock ?? 0}</div></div>
+              <div><span className="tiny muted">Trạng thái</span><div>{viewingProduct.active ? "Đang bán" : "Đã ẩn"}</div></div>
+              <div><span className="tiny muted">Bảo hành</span><div>{viewingProduct.warranty ? `${viewingProduct.warranty} tháng` : "—"}</div></div>
+              <div><span className="tiny muted">Thể tích</span><div>{viewingProduct.volume ?? "—"} m³</div></div>
+              <div><span className="tiny muted">Trọng lượng</span><div>{viewingProduct.weight == null ? "—" : `${viewingProduct.weight} kg`}</div></div>
+              <div><span className="tiny muted">Lắp đặt</span><div>{viewingProduct.install ? `${viewingProduct.install} phút` : "—"}</div></div>
+              <div><span className="tiny muted">Chu kỳ bảo dưỡng</span><div>{viewingProduct.maintenanceIntervalMonths ? `${viewingProduct.maintenanceIntervalMonths} tháng` : "—"}</div></div>
+              <div><span className="tiny muted">Kích thước kiện (D × R × C)</span><div>{[viewingProduct.packageLengthCm, viewingProduct.packageWidthCm, viewingProduct.packageHeightCm].some((value) => value != null) ? `${viewingProduct.packageLengthCm ?? "—"} × ${viewingProduct.packageWidthCm ?? "—"} × ${viewingProduct.packageHeightCm ?? "—"} cm` : "—"}</div></div>
+              <div><span className="tiny muted">Trọng lượng kiện</span><div>{viewingProduct.packageWeightKg == null ? "—" : `${viewingProduct.packageWeightKg} kg`}</div></div>
+            </div>
+            <h4 style={{ margin: "20px 0 8px" }}>Thông số kỹ thuật</h4>
+            {(viewingProduct.specificationRows || []).length ? <div className="form-grid">{viewingProduct.specificationRows.map((row) => <div key={row.key}><span className="tiny muted">{row.label}</span><div>{row.display}</div></div>)}</div> : <p className="small muted">Chưa nhập thông số kỹ thuật.</p>}
+            {viewingProduct.specificationsSource && <p className="tiny muted">Nguồn: {viewingProduct.specificationsSource}</p>}
+          </>}
         </Modal>
       )}
     </>

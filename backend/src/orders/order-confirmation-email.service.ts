@@ -73,7 +73,9 @@ export class OrderConfirmationEmailService {
     const deliveryDate = formatDate(order.deliveryDate);
     const start = formatTime(order.timeWindowStart);
     const end = formatTime(order.timeWindowEnd);
-    const deliveryEstimate = order.deliveryType === 'EXPRESS' && order.estimatedDeliveryMinutes != null
+    const deliveryEstimate = order.deliveryRegion === 'OUTSIDE'
+      ? order.externalDeliveryEstimate || 'Đơn vị vận chuyển sẽ cập nhật thời gian giao hàng sau khi nhận đơn.'
+      : order.deliveryType === 'EXPRESS' && order.estimatedDeliveryMinutes != null
       ? `Giao hỏa tốc, dự kiến sau ${order.estimatedDeliveryMinutes} phút`
       : `${deliveryDate}, ${start}–${end}`;
     const items = (order.items || []).map((item) => ({

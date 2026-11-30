@@ -116,6 +116,9 @@ export class OrdersService {
       if (existing) return this.toOut(existing);
     }
     const deliveryType = body.delivery_type || DeliveryType.STANDARD;
+    if (source === 'COUNTER' && (typeof body.lat !== 'number' || !Number.isFinite(body.lat) || typeof body.lng !== 'number' || !Number.isFinite(body.lng) || !body.lat || !body.lng)) {
+      throw new BadRequestException('Vui lòng chọn vị trí giao hàng trên bản đồ.');
+    }
     let quote: Awaited<ReturnType<ShippingQuoteService['quote']>> | null = null;
     if (source === 'WEB' || deliveryType === DeliveryType.EXPRESS || (body.lat !== undefined && body.lng !== undefined)) {
       if (body.lat === undefined || body.lng === undefined) throw new BadRequestException('Cần ghim vị trí giao hàng để tính phí theo tuyến đường.');
@@ -130,17 +133,17 @@ export class OrdersService {
       if (deliveryType === DeliveryType.EXPRESS && body.delivery_date !== localToday) {
         throw new BadRequestException('Đơn hỏa tốc chỉ nhận giao trong ngày đặt hàng.');
       }
-      if (deliveryType === DeliveryType.STANDARD && quote.deliveryWindowDate && body.delivery_date < quote.deliveryWindowDate) {
+      if (deliveryType === DeliveryType.STANDARD && quote.deliveryRegion !== 'OUTSIDE' && quote.deliveryWindowDate && body.delivery_date < quote.deliveryWindowDate) {
         throw new BadRequestException(`Đơn cần chọn ngày giao từ ${quote.deliveryWindowDate} trở đi theo ETA hiện tại.`);
       }
-      if (deliveryType === DeliveryType.STANDARD && body.delivery_date === quote.deliveryWindowDate && quote.estimatedArrivalAt) {
+      if (deliveryType === DeliveryType.STANDARD && quote.deliveryRegion !== 'OUTSIDE' && body.delivery_date === quote.deliveryWindowDate && quote.estimatedArrivalAt) {
         const arrival = localParts(new Date(quote.estimatedArrivalAt));
         if (toMinutes(body.time_window_end) < arrival.minutes) {
           throw new BadRequestException(`Khung giờ giao cần kết thúc sau ${String(arrival.hour).padStart(2, '0')}:${String(arrival.minute).padStart(2, '0')} theo ETA hiện tại.`);
         }
       }
     }
-    if (deliveryType === DeliveryType.STANDARD) {
+    if (deliveryType === DeliveryType.STANDARD && quote?.deliveryRegion !== 'OUTSIDE') {
       const placed = localParts(new Date());
       if (body.delivery_date <= placed.date) {
         throw new BadRequestException('Đơn giao thường được giao sớm nhất từ ngày hôm sau.');
@@ -490,6 +493,9 @@ export class OrdersService {
   }
 
   async updateLocation(id: number, body: LocationUpdateDto) {
+    if (!Number.isFinite(body.lat) || !Number.isFinite(body.lng) || !body.lat || !body.lng) {
+      throw new BadRequestException('Vui lòng chọn vị trí giao hàng trên bản đồ.');
+    }
     await this.dataSource.transaction(async (manager) => {
       const orderRepo = manager.getRepository(Order);
       const order = await orderRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
