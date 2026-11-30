@@ -76,7 +76,7 @@ function Orders() {
     }
   };
   const renderActionLabel = (id, label) => busyOrderIds.has(id)
-    ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden="true" /> Đang xử lý…</n>
+    ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden="true" /> Đang xử lý…</>
     : label;
 
   if (ordersLoading) return <AdminTableSkeleton title="Đơn hàng" />;
