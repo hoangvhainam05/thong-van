@@ -972,9 +972,31 @@ p {
   grid-column: 1 / -1;
 }
 
+.external-quote-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  align-items: center;
+  gap: 24px;
+}
+
+.external-quote-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.external-quote-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
 @media (max-width: 640px) {
   .form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .external-quote-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }
 

@@ -92,8 +92,25 @@ function Detail() {
             </div>
           )}
           {['PENDING', 'CONFIRMED', 'READY', 'SCHEDULED'].includes(tracking.status) && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn danger" disabled={cancelBusy} onClick={cancelOrder}>{cancelBusy ? 'Đang huỷ đơn…' : 'Huỷ đơn hàng'}</button></div>}
-          {tracking.delivery_region === 'OUTSIDE' && <section className="panel panel-pad stack-sm"><h3>Giao hàng ngoài tỉnh</h3>
-            {tracking.external_shipping_status === 'AWAITING_QUOTE' ? <p>Cửa hàng đang báo phí vận chuyển.</p> : <><p>Đơn vị vận chuyển: <b>{tracking.external_carrier}</b> · Mã vận đơn: <b>{tracking.external_tracking_code}</b></p><p>Tiền hàng: <b>{Number(tracking.subtotal).toLocaleString('vi-VN')} ₫</b> · Phí giao: <b>{Number(tracking.shipping_fee).toLocaleString('vi-VN')} ₫</b> · Tổng: <b>{Number(tracking.total).toLocaleString('vi-VN')} ₫</b></p><p>Dự kiến: {tracking.external_delivery_estimate}</p>{tracking.external_staff_note && <p>{tracking.external_staff_note}</p>}{tracking.external_shipping_status === 'AWAITING_CUSTOMER' && <><button className="btn" disabled={acceptBusy} onClick={acceptShipping}>{acceptBusy ? 'Đang xác nhận…' : 'Đồng ý phí vận chuyển'}</button><button className="btn secondary" onClick={async () => { try { await api(`/api/orders/${id}/external-payment-method`, { method: 'PATCH', token: loadToken(), body: { method: tracking.payment_method === 'PAYOS' ? 'COD' : 'PAYOS' } }); setTracking(await api(`/api/account/orders/${id}`, { token: loadToken() })); } catch (e) { setError(e.message); } }}>Đổi sang {tracking.payment_method === 'PAYOS' ? 'COD' : 'PayOS'}</button></>}{tracking.external_shipping_status === 'AWAITING_PAYMENT' && <><p>Vui lòng thanh toán trong 30 phút bằng QR PayOS bên dưới.</p><button className="btn secondary" onClick={async () => { try { await api(`/api/orders/${id}/external-payment-method`, { method: 'PATCH', token: loadToken(), body: { method: 'COD' } }); setTracking(await api(`/api/account/orders/${id}`, { token: loadToken() })); } catch (e) { setError(e.message); } }}>Đổi sang COD</button></>}{tracking.external_shipping_status === 'APPROVED' && <p>Phí đã xác nhận. Phương thức: {tracking.payment_method === 'PAYOS' ? 'đã thanh toán PayOS' : 'COD'}.</p>}</>}
+          {tracking.delivery_region === 'OUTSIDE' && <section className="panel panel-pad stack-sm">
+            <h3>Giao hàng ngoài tỉnh</h3>
+            {tracking.external_shipping_status === 'AWAITING_QUOTE' ? <p>Cửa hàng đang báo phí vận chuyển.</p> : <>
+              <div className={tracking.external_shipping_status === 'AWAITING_CUSTOMER' ? 'external-quote-layout' : 'stack-sm'}>
+                <div className="stack-sm">
+                  <p>Đơn vị vận chuyển: <b>{tracking.external_carrier}</b> · Mã vận đơn: <b>{tracking.external_tracking_code}</b></p>
+                  <p>Tiền hàng: <b>{Number(tracking.subtotal).toLocaleString('vi-VN')} ₫</b> · Phí giao: <b>{Number(tracking.shipping_fee).toLocaleString('vi-VN')} ₫</b> · Tổng: <b>{Number(tracking.total).toLocaleString('vi-VN')} ₫</b></p>
+                  <p>Dự kiến: {tracking.external_delivery_estimate}</p>
+                  {tracking.external_staff_note && <p>{tracking.external_staff_note}</p>}
+                  {tracking.external_shipping_status === 'AWAITING_PAYMENT' && <p>Vui lòng thanh toán trong 30 phút bằng QR PayOS bên dưới.</p>}
+                  {tracking.external_shipping_status === 'APPROVED' && <p>Phí đã xác nhận. Phương thức: {tracking.payment_method === 'PAYOS' ? 'đã thanh toán online' : 'COD'}.</p>}
+                </div>
+                {tracking.external_shipping_status === 'AWAITING_CUSTOMER' && <div className="external-quote-actions">
+                  <button className="btn" disabled={acceptBusy} onClick={acceptShipping}>{acceptBusy ? 'Đang xác nhận…' : 'Đồng ý phí vận chuyển'}</button>
+                  <button className="btn secondary" onClick={async () => { try { await api(`/api/orders/${id}/external-payment-method`, { method: 'PATCH', token: loadToken(), body: { method: tracking.payment_method === 'PAYOS' ? 'COD' : 'PAYOS' } }); setTracking(await api(`/api/account/orders/${id}`, { token: loadToken() })); } catch (e) { setError(e.message); } }}>{tracking.payment_method === 'PAYOS' ? 'Đổi sang COD' : 'Thanh toán online'}</button>
+                </div>}
+                {tracking.external_shipping_status === 'AWAITING_PAYMENT' && <div className="external-quote-actions"><button className="btn secondary" onClick={async () => { try { await api(`/api/orders/${id}/external-payment-method`, { method: 'PATCH', token: loadToken(), body: { method: 'COD' } }); setTracking(await api(`/api/account/orders/${id}`, { token: loadToken() })); } catch (e) { setError(e.message); } }}>Đổi sang COD</button></div>}
+              </div>
+            </>}
           </section>}
           <RemoteTracking
             tracking={tracking}
