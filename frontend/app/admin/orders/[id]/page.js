@@ -183,7 +183,7 @@ function Detail() {
                 <thead><tr><th>Sản phẩm</th><th className="num">Đơn giá</th><th className="num">SL</th><th className="num">Thành tiền</th></tr></thead>
                 <tbody>
                   {o.items.map((it) => (
-                    <tr key={it.productId}><td><button type="button" onClick={() => openProductDetails(it)} style={{ padding: 0, border: 0, background: "none", color: "var(--road)", font: "inherit", textAlign: "left", textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>{it.name}</button></td><td className="num">{vnd(it.price)}</td><td className="num">{it.qty}</td><td className="num">{vnd(it.price * it.qty)}</td></tr>
+                    <tr key={it.productId}><td><button type="button" onClick={() => openProductDetails(it)} style={{ padding: 0, border: 0, background: "none", color: "var(--road)", font: "inherit", textAlign: "left", textDecoration: "none", cursor: "pointer" }}>{it.name}</button></td><td className="num">{vnd(it.price)}</td><td className="num">{it.qty}</td><td className="num">{vnd(it.price * it.qty)}</td></tr>
                   ))}
                   <tr><td colSpan={3} className="muted">Phí giao hàng</td><td className="num">{o.shippingFee ? vnd(o.shippingFee) : "Miễn phí"}</td></tr>
                   <tr><td colSpan={3}><b>Tổng cộng</b></td><td className="num"><b className="price">{vnd(o.total)}</b></td></tr>
