@@ -117,7 +117,7 @@ export class ShippingQuoteService {
     const eligibleVehicles = await this.vehicles.find({ where: { active: true } });
     const hasVehicleCapacity = eligibleVehicles.some((vehicle) => vehicle.deliveryType === 'EXPRESS' && Number(vehicle.capacityM3) >= volumeM3 && Number(vehicle.capacityKg) >= weightKg);
     const estimatedDeliveryMinutes = etaMinutes(route.distanceKm, route.travelMinutes, rules);
-    const express = expressEligibility({ acceptedAt, distanceKm: route.distanceKm, volumeM3, weightKg, durationMinutes: estimatedDeliveryMinutes, hasStock, hasVehicleCapacity, rules });
+    const express = expressEligibility({ acceptedAt, distanceKm: route.distanceKm, volumeM3, weightKg, durationMinutes: estimatedDeliveryMinutes, hasStock, rules });
     const estimatedArrivalAt = deliveryType === 'EXPRESS' ? express.estimatedArrivalAt : standardArrivalAt(acceptedAt, estimatedDeliveryMinutes, rules);
     const breakdown = buildShippingBreakdown({ distanceKm: route.distanceKm, rules, deliveryType });
     const totalFee = Math.max(0, breakdown.totalFee);

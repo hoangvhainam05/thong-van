@@ -13,7 +13,7 @@ const rules: ShippingRules = {
 function eligibleAt(acceptedAt: string, overrides: Partial<Parameters<typeof expressEligibility>[0]> = {}) {
   return expressEligibility({
     acceptedAt: new Date(acceptedAt), distanceKm: 10, volumeM3: 0.1, weightKg: 50,
-    durationMinutes: 45, hasStock: true, hasVehicleCapacity: true, rules, ...overrides,
+    durationMinutes: 45, hasStock: true, rules, ...overrides,
   });
 }
 
@@ -28,9 +28,9 @@ describe('express delivery operating rules (Asia/Ho_Chi_Minh)', () => {
   test('uses vehicle capacity rather than separate weight or distance limits', () => {
     expect(eligibleAt('2026-11-07T05:00:00Z', { distanceKm: 20, weightKg: 500 }).eligible).toBe(true);
   });
-  test('rejects when stock or suitable vehicle capacity is unavailable', () => {
+  test('rejects when stock is unavailable but leaves vehicle assignment to staff', () => {
     expect(eligibleAt('2026-11-07T05:00:00Z', { hasStock: false }).eligible).toBe(false);
-    expect(eligibleAt('2026-11-07T05:00:00Z', { hasVehicleCapacity: false }).eligible).toBe(false);
+    expect(eligibleAt('2026-11-07T05:00:00Z').eligible).toBe(true);
   });
 });
 

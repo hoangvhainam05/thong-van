@@ -65,10 +65,9 @@ export function expressEligibility(input: {
   weightKg: number;
   durationMinutes: number;
   hasStock: boolean;
-  hasVehicleCapacity: boolean;
   rules: ShippingRules;
 }): { eligible: boolean; reasons: string[]; deadlineAt: Date; estimatedArrivalAt: Date } {
-  const { acceptedAt, distanceKm, weightKg, durationMinutes, hasStock, hasVehicleCapacity, rules } = input;
+  const { acceptedAt, distanceKm, weightKg, durationMinutes, hasStock, rules } = input;
   const local = localParts(acceptedAt);
   const todayEnd = localDateTimeUtc(local.date, rules.dayEnd);
   const expressDeadline = todayEnd;
@@ -78,7 +77,6 @@ export function expressEligibility(input: {
   const reasons: string[] = [];
   if (local.minutes < start || local.minutes >= end) reasons.push(`Nhận hỏa tốc từ ${rules.dayStart} đến trước ${rules.dayEnd}.`);
   if (!hasStock) reasons.push('Kho không đủ hàng sẵn sàng cho đơn này.');
-  if (!hasVehicleCapacity) reasons.push('Chưa có phương tiện hoạt động đủ sức chứa cho đơn hàng.');
   return { eligible: reasons.length === 0, reasons, deadlineAt: expressDeadline, estimatedArrivalAt };
 }
 
