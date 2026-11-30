@@ -4,9 +4,11 @@ type Province = { countryCode: string; stateCode: string | null; state: string }
 
 function province(value: any): Province {
   const countryCode = String(value?.country_code || '').toLowerCase();
-  const state = String(value?.state || '').trim();
   const stateCode = typeof value?.state_code === 'string' && value.state_code.trim()
     ? value.state_code.trim().toUpperCase() : null;
+  // Some reverse-geocoding results include an ISO subdivision code but omit
+  // the display name. The code still identifies the province reliably.
+  const state = String(value?.state || value?.state_name || stateCode || '').trim();
   if (countryCode !== 'vn' || !state) throw new ServiceUnavailableException('Không xác định được tỉnh của địa chỉ. Vui lòng kiểm tra lại vị trí.');
   return { countryCode, stateCode, state };
 }

@@ -374,25 +374,6 @@ function Checkout() {
       <div className="two-col">
         <div className="stack">
           <section className="panel">
-            <div className="panel-head"><h3>Phương thức giao hàng</h3></div>
-            <div className="panel-body stack-sm">
-              <div className="choice">
-                <label>
-                  <input type="radio" name="delivery-type" checked={deliveryType === "STANDARD"} onChange={() => setDeliveryType("STANDARD")} />
-                  <span><b>Giao thường</b><br /><span className="small muted">Theo lịch giao phù hợp với thời gian chuẩn bị và tuyến đường.</span></span>
-                </label>
-                <label aria-disabled={quoteLoading || !shippingQuote?.expressEligibility?.eligible} style={{ opacity: quoteLoading || !shippingQuote?.expressEligibility?.eligible ? 0.55 : 1 }}>
-                  <input type="radio" name="delivery-type" checked={deliveryType === "EXPRESS"} disabled={quoteLoading || !shippingQuote?.expressEligibility?.eligible} onChange={() => { setDeliveryType("EXPRESS"); setDate(ymd()); }} />
-                  <span><b>Giao hỏa tốc</b><br /><span className="small muted">{expressDescription}</span></span>
-                </label>
-              </div>
-              {shippingQuote?.expressEligibility?.eligible === false && <p className="tiny muted">{shippingQuote.expressEligibility.reasons?.join(" ")}</p>}
-              {!hasQuoteCoordinates ? <p className="tiny muted">Chọn hoặc ghim vị trí giao hàng để tính cước theo tuyến đường.</p> : null}
-              {shippingQuote?.quoteAvailable === false && <div className="notice warn">{shippingQuote.reasons?.join(" ") || "Chưa thể báo giá chính xác."}</div>}
-            </div>
-          </section>
-
-          <section className="panel">
             <div className="panel-head"><h3>Thông tin người đặt</h3></div>
             <div className="panel-body stack-sm">
               <div><b>{customer.name}</b><div className="small muted">{customer.phone}</div></div>
@@ -513,6 +494,25 @@ function Checkout() {
                   </div>
                 </div>
               )}
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head"><h3>Phương thức giao hàng</h3></div>
+            <div className="panel-body stack-sm">
+              <div className="choice">
+                <label>
+                  <input type="radio" name="delivery-type" checked={deliveryType === "STANDARD"} onChange={() => setDeliveryType("STANDARD")} />
+                  <span><b>Giao thường</b><br /><span className="small muted">Theo lịch giao phù hợp với thời gian chuẩn bị và tuyến đường.</span></span>
+                </label>
+                <label aria-disabled={quoteLoading || !shippingQuote?.expressEligibility?.eligible} style={{ opacity: quoteLoading || !shippingQuote?.expressEligibility?.eligible ? 0.55 : 1 }}>
+                  <input type="radio" name="delivery-type" checked={deliveryType === "EXPRESS"} disabled={quoteLoading || !shippingQuote?.expressEligibility?.eligible} onChange={() => { setDeliveryType("EXPRESS"); setDate(ymd()); }} />
+                  <span><b>Giao hỏa tốc</b><br /><span className="small muted">{expressDescription}</span></span>
+                </label>
+              </div>
+              {shippingQuote?.expressEligibility?.eligible === false && <p className="tiny muted">{shippingQuote.expressEligibility.reasons?.join(" ")}</p>}
+              {!hasQuoteCoordinates ? <p className="tiny muted">Chọn hoặc ghim vị trí giao hàng để tính cước theo tuyến đường.</p> : null}
+              {shippingQuote?.quoteAvailable === false && <div className="notice warn">{shippingQuote.reasons?.join(" ") || "Chưa thể báo giá chính xác."}</div>}
             </div>
           </section>
 
