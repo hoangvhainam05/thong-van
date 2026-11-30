@@ -108,7 +108,7 @@ export class OrdersController {
   cancelOwn(@Param('orderId', ParseIntPipe) id: number, @Req() req: AuthRequest, @Body('reason') reason?: string) {
     const customerId = req.user.customerId;
     if (customerId == null) throw new ForbiddenException('Tài khoản chưa liên kết với khách hàng');
-    return this.orders.cancelOwn(id, customerId, reason || 'Khách tự huỷ đơn');
+    return this.orders.cancelOwn(id, customerId, reason);
   }
 
   @Patch(':orderId/status')

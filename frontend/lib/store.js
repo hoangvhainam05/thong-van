@@ -445,6 +445,12 @@ export function StoreProvider({ children }) {
           }
         }),
       clearCart: () => mutate((d) => { d.cart = []; }),
+      replaceCart: (items) => mutate((d) => {
+        d.cart = (Array.isArray(items) ? items : []).map((item) => ({
+          productId: Number(item.productId),
+          qty: Math.max(1, Math.min(20, Math.trunc(Number(item.qty) || 1))),
+        }));
+      }),
 
       async placeOrder({
         address,

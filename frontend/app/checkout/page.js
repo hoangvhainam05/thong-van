@@ -117,6 +117,38 @@ function Checkout() {
   const [paymentModal, setPaymentModal] = useState(null);
   const [paymentSeconds, setPaymentSeconds] = useState(0);
   const requestIdRef = useRef(null);
+  const reorderAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (!searchParams.has("reorder") || reorderAppliedRef.current) return;
+    reorderAppliedRef.current = true;
+    try {
+      const raw = sessionStorage.getItem("tv_reorder_draft");
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      sessionStorage.removeItem("tv_reorder_draft");
+      actions.replaceCart(draft.items);
+      setAddrId("new");
+      setNewAddr({ address: draft.address || "", district: "", lat: draft.lat ?? "", lng: draft.lng ?? "" });
+      setAddrLabel("Nhà riêng");
+      setSaveNewAddress(false);
+      setSetAsDefault(false);
+      if (draft.deliveryDate) setDate(draft.deliveryDate);
+      if (draft.timeWindow) {
+        const [start, end] = draft.timeWindow.split(/[–-]/).map((time) => time.trim());
+        const matchingWindow = WINDOWS.find((window) => window.start === start && window.end === end);
+        if (matchingWindow) setWin(matchingWindow.id);
+      }
+      if (["COD", "PAYOS"].includes(draft.paymentMethod)) setPay(draft.paymentMethod);
+      setDeliveryType(draft.deliveryType === "EXPRESS" ? "EXPRESS" : "STANDARD");
+      setNote(draft.note || "");
+      setIsGift(Boolean(draft.isGift));
+      setRecipientName(draft.recipientName || "");
+      setRecipientPhone(draft.recipientPhone || "");
+    } catch {
+      sessionStorage.removeItem("tv_reorder_draft");
+    }
+  }, [searchParams, actions]);
 
   useEffect(() => {
     if (!paymentModal?.expiresAt) return undefined;

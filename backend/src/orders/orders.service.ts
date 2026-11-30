@@ -461,13 +461,15 @@ export class OrdersService {
     return this.toOut(updatedOrder);
   }
 
-  async cancelOwn(id: number, customerId: number, reason: string) {
+  async cancelOwn(id: number, customerId: number, reason?: string) {
+    const trimmedReason = reason?.trim();
+    if (!trimmedReason) throw new BadRequestException('Vui lòng nhập lý do huỷ đơn.');
     const order = await this.findOne(id);
     if (order.customerId !== customerId) throw new NotFoundException('Không tìm thấy đơn hàng.');
     if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.READY, OrderStatus.SCHEDULED].includes(order.status)) {
       throw new ConflictException('Chỉ có thể huỷ đơn trước khi đơn bắt đầu vận chuyển.');
     }
-    return this.updateStatus(id, { status: OrderStatus.CANCELLED, reason: reason?.trim() || 'Khách tự huỷ đơn' }, 'CUSTOMER');
+    return this.updateStatus(id, { status: OrderStatus.CANCELLED, reason: trimmedReason }, 'CUSTOMER');
   }
 
   async updatePayment(id: number, body: PaymentUpdateDto) {

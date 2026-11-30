@@ -2,16 +2,22 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { api, loadToken } from '@/lib/api';
 import RemoteTracking from '@/components/RemoteTracking';
-import { TrackingSkeleton } from '@/components/ui';
+import { Modal, TrackingSkeleton } from '@/components/ui';
 import { playSuccess } from '@/lib/audio-juice';
+import { useStore } from '@/lib/store';
 
 function Detail() {
   const { id } = useParams(), params = useSearchParams();
+  const router = useRouter();
+  const { actions } = useStore();
   const [tracking, setTracking] = useState(null), [error, setError] = useState(''), [loading, setLoading] = useState(true), [cancelBusy, setCancelBusy] = useState(false);
   const [acceptBusy, setAcceptBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false), [cancelReason, setCancelReason] = useState(''), [cancelNotice, setCancelNotice] = useState('');
+  const [reorderBusy, setReorderBusy] = useState(false);
 
   async function acceptShipping() {
     setAcceptBusy(true);
@@ -23,18 +29,49 @@ function Detail() {
   }
 
   async function cancelOrder() {
-    if (cancelBusy || !window.confirm(`Bạn muốn huỷ đơn ${tracking.code}?`)) return;
+    if (cancelBusy || !cancelReason.trim()) return;
     setCancelBusy(true);
     try {
-      await api(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', token: loadToken(), body: { reason: 'Khách tự huỷ đơn' } });
+      await api(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST', token: loadToken(), body: { reason: cancelReason.trim() } });
       const updated = await api(`/api/account/orders/${encodeURIComponent(id)}`, { token: loadToken() });
       setTracking(updated);
+      setCancelOpen(false);
+      setCancelReason('');
+      setCancelNotice(`Đơn ${updated.code} đã được huỷ thành công.`);
       setError('');
     } catch (e) {
       setError(e.message);
     } finally {
       setCancelBusy(false);
     }
+  }
+
+  function reorder() {
+    if (!tracking?.items?.length) return setError('Đơn hàng không có sản phẩm để đặt lại.');
+    const items = tracking.items.map((item) => ({ productId: Number(item.product_id), qty: Number(item.quantity) }));
+    if (items.some((item) => !Number.isInteger(item.productId) || item.productId < 1 || !Number.isInteger(item.qty) || item.qty < 1)) {
+      return setError('Không thể lấy danh sách sản phẩm của đơn này để đặt lại.');
+    }
+    setReorderBusy(true);
+    setError('');
+    actions.replaceCart(items);
+    try {
+      sessionStorage.setItem('tv_reorder_draft', JSON.stringify({
+        items,
+        address: tracking.address,
+        lat: tracking.lat,
+        lng: tracking.lng,
+        deliveryDate: tracking.delivery_date,
+        timeWindow: tracking.time_window,
+        deliveryType: tracking.delivery_type,
+        paymentMethod: tracking.payment_method,
+        note: tracking.note,
+        isGift: tracking.is_gift,
+        recipientName: tracking.recipient_name,
+        recipientPhone: tracking.recipient_phone,
+      }));
+    } catch {}
+    router.push('/checkout?reorder=1');
   }
 
   useEffect(() => {
@@ -81,6 +118,7 @@ function Detail() {
     <div className="stack">
       <Link href="/account/orders" className="small muted">‹ Đơn hàng của tôi</Link>
       {error && <div className="notice bad">{error}</div>}
+      {cancelNotice && <div className="notice ok animate-pop-in" role="status">{cancelNotice}</div>}
       {tracking && (
         <>
           {params.get('new') && (
@@ -91,7 +129,8 @@ function Detail() {
               </div>
             </div>
           )}
-          {['PENDING', 'CONFIRMED', 'READY', 'SCHEDULED'].includes(tracking.status) && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn danger" disabled={cancelBusy} onClick={cancelOrder}>{cancelBusy ? 'Đang huỷ đơn…' : 'Huỷ đơn hàng'}</button></div>}
+          {tracking.status === 'CANCELLED' && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" disabled={reorderBusy} onClick={reorder}>{reorderBusy ? 'Đang chuẩn bị đơn…' : 'Đặt lại đơn'}</button></div>}
+          {['PENDING', 'CONFIRMED', 'READY', 'SCHEDULED'].includes(tracking.status) && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn danger" disabled={cancelBusy} onClick={() => { setCancelReason(''); setCancelOpen(true); }}>{cancelBusy ? 'Đang huỷ đơn…' : 'Huỷ đơn hàng'}</button></div>}
           {tracking.delivery_region === 'OUTSIDE' && <section className="panel panel-pad stack-sm">
             <h3>Giao hàng ngoài tỉnh</h3>
             {tracking.external_shipping_status === 'AWAITING_QUOTE' ? <p>Cửa hàng đang báo phí vận chuyển.</p> : <>
@@ -119,6 +158,11 @@ function Detail() {
           />
         </>
       )}
+      {cancelOpen && <Modal title="Huỷ đơn hàng" onClose={() => { if (!cancelBusy) setCancelOpen(false); }} footer={<><button className="btn secondary" disabled={cancelBusy} onClick={() => setCancelOpen(false)}>Quay lại</button><button className="btn danger" disabled={cancelBusy || !cancelReason.trim()} onClick={cancelOrder}>{cancelBusy ? 'Đang huỷ đơn…' : 'Xác nhận huỷ đơn'}</button></>}>
+        <p className="small muted">Vui lòng cho biết lý do huỷ đơn {tracking?.code}.</p>
+        <label className="field"><span>Lý do huỷ đơn</span><textarea className="input" rows={3} maxLength={500} required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Nhập lý do huỷ đơn" /></label>
+        {error && <div className="notice bad">{error}</div>}
+      </Modal>}
     </div>
   );
 }
