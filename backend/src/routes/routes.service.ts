@@ -301,8 +301,6 @@ export class RoutesService {
       distance_source: matrix.source,
     };
     });
-    const scheduledIds = optimized.routes.flatMap((route) => route.stops.map((stop) => stop.order_id)).filter((id) => !draftOrderIds.includes(id));
-    await this.sendStatusEmails(scheduledIds, 'SCHEDULED');
     return optimized;
   }
 
@@ -446,7 +444,7 @@ export class RoutesService {
   }
 
   async lock(id: number) {
-    return this.dataSource.transaction(async (manager) => {
+    const lockedRoute = await this.dataSource.transaction(async (manager) => {
       await manager.getRepository(Warehouse).createQueryBuilder('warehouse')
         .orderBy('warehouse.id', 'ASC').setLock('pessimistic_write').getOne();
       const repo = manager.getRepository(DeliveryRoute);
@@ -464,6 +462,8 @@ export class RoutesService {
       await repo.save(route);
       return this.toOut((await repo.findOne({ where: { id }, relations: ROUTE_RELATIONS }))!);
     });
+    await this.sendStatusEmails((lockedRoute.stops || []).map((stop) => stop.orderId), 'SCHEDULED');
+    return lockedRoute;
   }
 
   async driverRoutes(driverId: number | null, routeDate?: string) {

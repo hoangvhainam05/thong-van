@@ -127,7 +127,7 @@ function Detail() {
         <OrderBadge status={o.status} />
         <Can perm="order.confirm">
           {["PENDING", "CONFIRMED", "READY"].includes(o.status) && !o.routeId && <button className="btn secondary" onClick={() => { setEditError(""); setEditDetails({ customerName: o.recipientName || o.customerName, phone: o.recipientPhone || o.phone, address: o.address, deliveryDate: o.deliveryDate, start: o.window.start, end: o.window.end, note: o.note || "" }); }}>Sửa thông tin đơn</button>}
-          {o.payment.method === "BANK" && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
+          {o.status !== "CANCELLED" && o.payment.method === "BANK" && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
           {canConfirmOrder && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
           {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="small muted">Đang chờ khách xác nhận phí vận chuyển</span>}
           {o.status === "CONFIRMED" && <button className="btn" onClick={() => actions.markReady([o.id])}>Đã chuẩn bị hàng</button>}

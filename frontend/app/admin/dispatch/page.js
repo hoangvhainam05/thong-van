@@ -882,7 +882,7 @@ function Dispatch() {
                   }
                 >
                   <Zap size={18} />
-                  <span>{busy ? "Đang xử lý thuật toán…" : "Bố trí & Tối ưu điểm giao"}</span>
+                  <span>{busy ? "Đang xử lí" : "Bố trí & Tối ưu điểm giao"}</span>
                 </button>
               )}
 
