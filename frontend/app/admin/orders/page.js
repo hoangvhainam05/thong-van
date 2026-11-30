@@ -6,7 +6,7 @@ import LocationPicker from "@/components/LocationPicker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, loadToken, resolveUrl } from "@/lib/api";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ORDER_STATUS, useStore } from "@/lib/store";
 import { addDays, dateLabel, vnd, ymd } from "@/lib/format";
@@ -30,16 +30,18 @@ function Orders() {
   const [ordersError, setOrdersError] = useState(false);
   const [tab, setTab] = useState(params.get("status") || (expressOnly ? "PENDING" : "ALL"));
   const [day, setDay] = useState("all");
-  const [region, setRegion] = useState("all");
+  const [region, setRegion] = useState(params.get("region") || "all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState([]);
   const [page, setPage] = useState(1);
   const [cancelOrder, setCancelOrder] = useState(null);
   const [locationOrder, setLocationOrder] = useState(null);
+  const [busyOrderIds, setBusyOrderIds] = useState(() => new Set());
+  const orderActionLock = useRef(new Set());
   const today = ymd();
 
   useEffect(() => { actions.loadOrders().then(ok => { setOrdersError(!ok); setOrdersLoading(false); }); }, []);
-  useEffect(() => { setTab(expressOnly ? "PENDING" : (params.get("status") || "ALL")); setPage(1); setSel([]); }, [expressOnly, params]);
+  useEffect(() => { setTab(expressOnly ? "PENDING" : (params.get("status") || "ALL")); setRegion(params.get("region") || "all"); setPage(1); setSel([]); }, [expressOnly, params]);
 
   const base = useMemo(() => {
     let l = [...state.orders];
@@ -63,6 +65,19 @@ function Orders() {
   const canConfirm = (o) => o.status === "PENDING" && (!["BANK", "PAYOS"].includes(o.payment.method) || o.payment.status === "PAID") && (o.deliveryRegion !== "OUTSIDE" || o.externalShippingStatus === "APPROVED");
   const confirmable = selected.filter(canConfirm);
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const runOrderAction = async (ids, action) => {
+    if (!ids.length || ids.some((id) => orderActionLock.current.has(id))) return;
+    ids.forEach((id) => orderActionLock.current.add(id));
+    setBusyOrderIds(new Set(orderActionLock.current));
+    try { await action(ids); }
+    finally {
+      ids.forEach((id) => orderActionLock.current.delete(id));
+      setBusyOrderIds(new Set(orderActionLock.current));
+    }
+  };
+  const renderActionLabel = (id, label) => busyOrderIds.has(id)
+    ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden="true" /> Đang xử lý…</n>
+    : label;
 
   if (ordersLoading) return <AdminTableSkeleton title="Đơn hàng" />;
   if (ordersError) return <div className="notice bad">Không tải được đơn từ máy chủ. Vui lòng tải lại trang.</div>;
@@ -90,8 +105,8 @@ function Orders() {
           <div className="row" style={{ padding: "10px 16px", background: "var(--road-soft)", borderBottom: "1px solid var(--line)" }}>
             <b className="small">Đã chọn {selected.length} đơn</b>
             <Can perm="order.confirm">
-              <button className="btn sm" disabled={!confirmable.length} onClick={() => { actions.confirmOrders(confirmable.map((o) => o.id)); setSel([]); }}>Xác nhận {confirmable.length ? `(${confirmable.length})` : ""}</button>
-              <button className="btn sm secondary" disabled={!selected.some((o) => o.status === "CONFIRMED")} onClick={() => { actions.markReady(selected.map((o) => o.id)); setSel([]); }}>Đã chuẩn bị hàng</button>
+              <button className="btn sm" disabled={!confirmable.length || confirmable.some((o) => busyOrderIds.has(o.id))} aria-busy={confirmable.some((o) => busyOrderIds.has(o.id))} onClick={async () => { await runOrderAction(confirmable.map((o) => o.id), actions.confirmOrders); setSel([]); }}>{confirmable.some((o) => busyOrderIds.has(o.id)) ? renderActionLabel(confirmable.find((o) => busyOrderIds.has(o.id)).id, "Xác nhận") : <>Xác nhận {confirmable.length ? `(${confirmable.length})` : ""}</>}</button>
+              <button className="btn sm secondary" disabled={!selected.some((o) => o.status === "CONFIRMED") || selected.some((o) => busyOrderIds.has(o.id))} aria-busy={selected.some((o) => busyOrderIds.has(o.id))} onClick={async () => { await runOrderAction(selected.filter((o) => o.status === "CONFIRMED").map((o) => o.id), actions.markReady); setSel([]); }}>{selected.some((o) => busyOrderIds.has(o.id)) ? "Đang xử lý…" : "Đã chuẩn bị hàng"}</button>
             </Can>
             <button className="btn ghost sm" onClick={() => setSel([])}>Bỏ chọn</button>
           </div>
@@ -138,11 +153,11 @@ function Orders() {
                       <td><OrderBadge status={o.status} />{o.routeId && <div className="tiny muted" style={{ marginTop: 4 }}>Tuyến {o.routeId}, điểm {o.sequence}</div>}</td>
                       <td className="nowrap">
                         <Can perm="order.confirm">
-                          {canConfirm(o) && <button className="btn sm" onClick={() => actions.confirmOrders([o.id])}>Xác nhận</button>}
+                          {canConfirm(o) && <button className="btn sm" disabled={busyOrderIds.has(o.id)} aria-busy={busyOrderIds.has(o.id)} onClick={() => runOrderAction([o.id], actions.confirmOrders)}>{renderActionLabel(o.id, "Xác nhận")}</button>}
                           {o.status === "PENDING" && o.payment.method === "BANK" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Đối soát</Link>}
                           {o.status === "PENDING" && o.payment.method === "PAYOS" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Xem PayOS</Link>}
                           {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="tiny muted">Chờ khách xác nhận phí</span>}
-                          {o.status === "CONFIRMED" && <button className="btn sm secondary" onClick={() => actions.markReady([o.id])}>Sẵn sàng</button>}
+                          {o.status === "CONFIRMED" && <button className="btn sm secondary" disabled={busyOrderIds.has(o.id)} aria-busy={busyOrderIds.has(o.id)} onClick={() => runOrderAction([o.id], actions.markReady)}>{renderActionLabel(o.id, "Sẵn sàng")}</button>}
                         </Can>
                         <Can perm="order.cancel">{["PENDING", "CONFIRMED", "READY", "SCHEDULED", "FAILED"].includes(o.status) && <button className="btn ghost sm" onClick={() => setCancelOrder(o)}>Huỷ đơn</button>}</Can>
                       </td>

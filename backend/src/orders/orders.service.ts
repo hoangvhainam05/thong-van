@@ -736,6 +736,7 @@ export class OrdersService {
         product_name: item.product.name,
         install_minutes: item.product.installMinutes,
         volume_m3: Number(item.product.volumeM3 || 0) * item.quantity,
+        unit_volume_m3: Number(item.product.volumeM3 || 0),
         quantity: item.quantity,
         unit_price: Number(item.unitPrice),
       })),

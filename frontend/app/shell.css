@@ -3127,6 +3127,8 @@
 .dispatch-order-list { max-height: min(62vh, 760px); min-height: 180px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line-soft); }
 .dispatch-select-all { position: sticky; top: 0; z-index: 2; padding: 9px 0; background: var(--panel, #fff); }
 .dispatch-order-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line-soft); }
+.dispatch-order-copy[role="button"] { cursor: pointer; }
+.dispatch-order-copy[role="button"]:focus-visible { outline: 2px solid var(--road); outline-offset: 2px; border-radius: 6px; }
 .dispatch-order-row.selected { background: #f7faff; }
 .dispatch-order-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .dispatch-order-copy { min-width: 0; }

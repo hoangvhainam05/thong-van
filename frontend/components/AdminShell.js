@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dateLabel, ymd } from "@/lib/format";
@@ -29,6 +29,7 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  MapPin,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -40,7 +41,9 @@ export const NAV = [
     items: [
       { href: "/admin", label: "Tổng quan", perm: "dashboard.view", exact: true, icon: LayoutDashboard },
       { href: "/admin/orders", label: "Đơn hàng", perm: "order.view_all", icon: ShoppingBag },
-      { href: "/admin/orders?delivery=express", label: "Đơn hàng hỏa tốc", perm: "order.view_all", icon: Truck, count: (state) => state.orders.filter((order) => order.deliveryType === "EXPRESS" && order.status === "PENDING").length },
+      { href: "/admin/orders?region=LOCAL", label: "Đơn hàng trong tỉnh", perm: "order.view_all", icon: MapPin, query: { region: "LOCAL" } },
+      { href: "/admin/orders?region=OUTSIDE", label: "Đơn hàng ngoại tỉnh", perm: "order.view_all", icon: MapPin, query: { region: "OUTSIDE" } },
+      { href: "/admin/orders?delivery=express", label: "Đơn hàng hỏa tốc", perm: "order.view_all", icon: Truck, query: { delivery: "express" }, count: (state) => state.orders.filter((order) => order.deliveryType === "EXPRESS" && order.status === "PENDING").length },
       { href: "/admin/counter-orders", label: "Đơn tại quầy", perm: "order.create_counter", icon: Store },
       { href: "/admin/dispatch", label: "Điều phối giao hàng", perm: "dispatch.view", icon: Truck },
       { href: "/admin/deliveries", label: "Quản lý giao hàng", perm: "dispatch.view", icon: ClipboardList },
@@ -73,6 +76,7 @@ export default function AdminShell({ children }) {
 
 function Frame({ children }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { state, user, can, actions } = useStore();
   const [open, setOpen] = useState(false);
@@ -159,7 +163,9 @@ function Frame({ children }) {
             <div key={g.group} className="nav-group-wrap">
               <div className="group">{g.group}</div>
               {items.map((it) => {
-                const on = it.exact ? pathname === it.href : pathname.startsWith(it.href.split("?")[0]) && (it.href.includes("?") ? typeof window !== "undefined" && window.location.search.includes("delivery=express") : !(it.href === "/admin/orders" && typeof window !== "undefined" && window.location.search.includes("delivery=express")));
+                const queryMatches = !it.query || Object.entries(it.query).every(([key, value]) => searchParams.get(key) === value);
+                const isOrderSubview = pathname === "/admin/orders" && (searchParams.has("delivery") || searchParams.has("region"));
+                const on = it.exact ? pathname === it.href : pathname.startsWith(it.href.split("?")[0]) && queryMatches && !(it.href === "/admin/orders" && isOrderSubview);
                 const n = it.count ? it.count(state) : 0;
                 const IconComponent = it.icon;
                 return (

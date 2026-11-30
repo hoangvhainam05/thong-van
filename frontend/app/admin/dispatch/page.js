@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import confetti from "canvas-confetti";
 import { useStore } from "@/lib/store";
 import { api, loadToken } from "@/lib/api";
-import { dateLabel, num, scheduledTime, ymd } from "@/lib/format";
+import { dateLabel, num, scheduledTime, vnd, ymd } from "@/lib/format";
 import { RequirePerm } from "@/components/Guard";
 import { PageHead } from "@/components/AdminShell";
 import DatePickerModal from "@/components/DatePickerModal";
@@ -81,6 +81,7 @@ function Dispatch() {
   const [mapChoice, setMapChoice] = useState(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [viewingOrder, setViewingOrder] = useState(null);
 
   useEffect(() => {
     setToken(loadToken());
@@ -730,11 +731,20 @@ function Dispatch() {
                             )
                           }
                         />
-                        <div className="dispatch-order-copy">
+                        <div
+                          className="dispatch-order-copy"
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Xem thông tin đơn ${order.code}`}
+                          onClick={() => setViewingOrder(order)}
+                          onKeyDown={(event) => {
+                            if (!["Enter", " "].includes(event.key)) return;
+                            event.preventDefault();
+                            setViewingOrder(order);
+                          }}
+                        >
                           <div className="dispatch-order-title">
-                            <Link href={"/admin/orders/" + order.id} className="strong">
-                              {order.code}
-                            </Link>{" "}
+                            <span className="strong">{order.code}</span>{" "}
                             {order.is_urgent && <span className="badge move">Gấp</span>}{" "}
                             <span className="badge">
                               {deliveryShift(order.time_window_start, order.time_window_end)}
@@ -749,7 +759,7 @@ function Dispatch() {
                           </div>
                           <div className="tiny dispatch-order-products">
                             {(order.items || [])
-                              .map((item) => `${item.product_name || item.name} × ${item.quantity}${item.volume_m3 == null ? "" : ` · ${Number(item.volume_m3).toFixed(3)} m³`}`)
+                              .map((item) => `${item.product_name || item.name} · ${item.unit_volume_m3 == null ? "—" : `${Number(item.unit_volume_m3).toFixed(3)} m³`} × ${item.quantity}`)
                               .join(", ") || "Chưa có thông tin sản phẩm"}{" "}
                             · Tổng {Number(order.route_volume_m3 ?? order.volume_m3 ?? 0).toFixed(3)} m³
                           </div>
@@ -1230,6 +1240,32 @@ function Dispatch() {
             })}
           </div>
         </>
+      )}
+      {viewingOrder && (
+        <Modal
+          wide
+          title={`Thông tin đơn ${viewingOrder.code}`}
+          onClose={() => setViewingOrder(null)}
+          footer={<><Link className="btn secondary" href={`/admin/orders/${viewingOrder.id}`}>Mở trang chi tiết</Link><button className="btn" onClick={() => setViewingOrder(null)}>Đóng</button></>}
+        >
+          <div className="form-grid">
+            <div><span className="tiny muted">Trạng thái</span><div><OrderBadge status={viewingOrder.status} /></div></div>
+            <div><span className="tiny muted">Ngày và khung giờ giao</span><div>{dateLabel(viewingOrder.delivery_date)} · {String(viewingOrder.time_window_start).slice(0, 5)}–{String(viewingOrder.time_window_end).slice(0, 5)}</div></div>
+            <div><span className="tiny muted">Khách hàng</span><div>{viewingOrder.recipient_name || viewingOrder.customer_name || "—"}</div></div>
+            <div><span className="tiny muted">Số điện thoại</span><div>{viewingOrder.recipient_phone || viewingOrder.phone || "—"}</div></div>
+            <div className="full"><span className="tiny muted">Địa chỉ giao hàng</span><div>{viewingOrder.address || "—"}</div></div>
+            {viewingOrder.lat != null && viewingOrder.lng != null && <div className="full"><span className="tiny muted">Tọa độ giao hàng</span><div>{viewingOrder.lat}, {viewingOrder.lng}</div></div>}
+            <div><span className="tiny muted">Thanh toán</span><div>{viewingOrder.payment_method === "BANK" ? "Chuyển khoản" : viewingOrder.payment_method === "PAYOS" ? "PayOS" : "COD"} · {viewingOrder.payment_status === "PAID" ? "Đã thanh toán" : "Chưa thanh toán"}</div></div>
+            <div><span className="tiny muted">Nguồn đơn</span><div>{viewingOrder.source === "COUNTER" ? "Đơn tại quầy" : "Đặt hàng trực tuyến"}</div></div>
+          </div>
+          <h3 style={{ margin: "20px 0 8px" }}>Sản phẩm</h3>
+          <div className="table-wrap"><table className="table"><thead><tr><th>Sản phẩm</th><th className="num">Đơn giá</th><th className="num">Số lượng</th><th className="num">Thành tiền</th><th className="num">Thể tích</th></tr></thead><tbody>
+            {(viewingOrder.items || []).map((item) => <tr key={item.product_id}><td>{item.product_name || item.name}</td><td className="num">{vnd(Number(item.unit_price || 0))}</td><td className="num">{item.quantity}</td><td className="num">{vnd(Number(item.unit_price || 0) * Number(item.quantity || 0))}</td><td className="num">{item.unit_volume_m3 == null ? "—" : `${Number(item.unit_volume_m3).toFixed(3)} m³ × ${item.quantity}`}</td></tr>)}
+            <tr><td colSpan={3}><b>Tổng cộng</b></td><td className="num"><b>{vnd(Number(viewingOrder.total || 0))}</b></td><td className="num"><b>{Number(viewingOrder.route_volume_m3 ?? viewingOrder.volume_m3 ?? 0).toFixed(3)} m³</b></td></tr>
+          </tbody></table></div>
+          {viewingOrder.note && <div className="notice" style={{ marginTop: 12 }}>Ghi chú: {viewingOrder.note}</div>}
+          {viewingOrder.delivery_region === "OUTSIDE" && <div className="notice" style={{ marginTop: 12 }}>Đơn ngoại tỉnh · {viewingOrder.external_carrier || "Chưa có đơn vị vận chuyển"}{viewingOrder.external_tracking_code ? ` · Mã vận đơn ${viewingOrder.external_tracking_code}` : ""}{viewingOrder.external_delivery_estimate ? ` · Dự kiến ${viewingOrder.external_delivery_estimate}` : ""}</div>}
+        </Modal>
       )}
     </>
   );
