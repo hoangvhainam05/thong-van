@@ -1565,7 +1565,7 @@ table.table {
 }
 
 .report-kpis .value {
-  font-size: clamp(20px, 1.5vw, 30px);
+  font-size: clamp(18px, 1.15vw, 24px);
   overflow-wrap: anywhere;
 }
 
