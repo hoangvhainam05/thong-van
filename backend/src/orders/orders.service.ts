@@ -707,6 +707,9 @@ export class OrdersService {
       external_staff_note: order.externalStaffNote ?? null,
       external_quote_version: order.externalQuoteVersion ?? 0,
       volume_m3: order.volumeM3 == null ? null : Number(order.volumeM3),
+      route_volume_m3: Number((order.items || []).reduce(
+        (sum, item) => sum + Number(item.product.volumeM3 || 0) * item.quantity, 0,
+      ).toFixed(4)),
       weight_kg: order.weightKg == null ? null : Number(order.weightKg),
       package_count: order.packageCount ?? null,
       package_details: order.packageDetails ?? null,
@@ -732,6 +735,7 @@ export class OrdersService {
         product_id: item.productId,
         product_name: item.product.name,
         install_minutes: item.product.installMinutes,
+        volume_m3: Number(item.product.volumeM3 || 0) * item.quantity,
         quantity: item.quantity,
         unit_price: Number(item.unitPrice),
       })),

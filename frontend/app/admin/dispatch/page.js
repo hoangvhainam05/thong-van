@@ -749,9 +749,9 @@ function Dispatch() {
                           </div>
                           <div className="tiny dispatch-order-products">
                             {(order.items || [])
-                              .map((item) => `${item.product_name || item.name} × ${item.quantity}`)
+                              .map((item) => `${item.product_name || item.name} × ${item.quantity}${item.volume_m3 == null ? "" : ` · ${Number(item.volume_m3).toFixed(3)} m³`}`)
                               .join(", ") || "Chưa có thông tin sản phẩm"}{" "}
-                            · {Number(order.volume_m3 || 0).toFixed(3)} m³
+                            · Tổng {Number(order.route_volume_m3 ?? order.volume_m3 ?? 0).toFixed(3)} m³
                           </div>
                         </div>
                       </div>
