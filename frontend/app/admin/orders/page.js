@@ -156,7 +156,9 @@ function Orders() {
                           {canConfirm(o) && <button className="btn sm" disabled={busyOrderIds.has(o.id)} aria-busy={busyOrderIds.has(o.id)} onClick={() => runOrderAction([o.id], actions.confirmOrders)}>{renderActionLabel(o.id, "Xác nhận")}</button>}
                           {o.status === "PENDING" && o.payment.method === "BANK" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Đối soát</Link>}
                           {o.status === "PENDING" && o.payment.method === "PAYOS" && o.payment.status !== "PAID" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Xem PayOS</Link>}
-                          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="tiny muted">Chờ khách xác nhận phí</span>}
+                          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus === "AWAITING_QUOTE" && <Link className="btn sm secondary" href={`/admin/orders/${o.id}`}>Cập nhật phí đơn hàng</Link>}
+                          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus === "AWAITING_CUSTOMER" && <span className="tiny muted">Chờ khách xác nhận phí</span>}
+                          {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus === "AWAITING_PAYMENT" && <span className="tiny muted">Chờ khách thanh toán</span>}
                           {o.status === "CONFIRMED" && <button className="btn sm secondary" disabled={busyOrderIds.has(o.id)} aria-busy={busyOrderIds.has(o.id)} onClick={() => runOrderAction([o.id], actions.markReady)}>{renderActionLabel(o.id, "Sẵn sàng")}</button>}
                         </Can>
                         <Can perm="order.cancel">{["PENDING", "CONFIRMED", "READY", "SCHEDULED", "FAILED"].includes(o.status) && <button className="btn ghost sm" onClick={() => setCancelOrder(o)}>Huỷ đơn</button>}</Can>
