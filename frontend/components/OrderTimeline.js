@@ -11,6 +11,14 @@ const FLOW = [
   ["DELIVERED", "Đã giao"],
 ];
 
+const ACTOR_LABELS = { CUSTOMER: "Khách hàng", STAFF: "Nhân viên", SYSTEM: "Hệ thống" };
+const actorLabel = (actor) => {
+  if (!actor) return "";
+  if (ACTOR_LABELS[actor]) return ACTOR_LABELS[actor];
+  if (actor.startsWith("USER:")) return "Người dùng";
+  return actor;
+};
+
 export default function OrderTimeline({ order, showActor }) {
   const at = (st) => [...order.history].reverse().find((h) => h.status === st);
   if (order.status === "CANCELLED" || order.status === "FAILED") {
@@ -20,7 +28,7 @@ export default function OrderTimeline({ order, showActor }) {
           <li key={i} className={h.status === "CANCELLED" || h.status === "FAILED" ? "failed" : "done"}>
             <span className="dot" />
             <div className="t-title">{FLOW.find((f) => f[0] === h.status)?.[1] || (h.status === "FAILED" ? "Giao không thành công" : "Đã huỷ")}</div>
-            <div className="t-meta">{dateTime(h.at)}{showActor && h.by ? ` · ${h.by}` : ""}{h.note ? ` · ${h.note}` : ""}</div>
+            <div className="t-meta">{dateTime(h.at)}{showActor && h.by ? ` · ${actorLabel(h.by)}` : ""}{h.note ? ` · ${h.note}` : ""}</div>
           </li>
         ))}
       </ul>
@@ -36,7 +44,7 @@ export default function OrderTimeline({ order, showActor }) {
           <li key={st} className={cls}>
             <span className="dot" />
             <div className="t-title">{label}</div>
-            {h && <div className="t-meta">{dateTime(h.at)}{showActor && h.by ? ` · ${h.by}` : ""}{h.note ? ` · ${h.note}` : ""}</div>}
+            {h && <div className="t-meta">{dateTime(h.at)}{showActor && h.by ? ` · ${actorLabel(h.by)}` : ""}{h.note ? ` · ${h.note}` : ""}</div>}
           </li>
         );
       })}

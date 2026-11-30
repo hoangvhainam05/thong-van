@@ -380,6 +380,7 @@ export class OrdersService {
   }
 
   async updateStatus(id: number, body: StatusUpdateDto, actor = 'STAFF') {
+    let statusChanged = false;
     await this.dataSource.transaction(async (manager) => {
       const cancelling = body.status === OrderStatus.CANCELLED;
       if (cancelling && !body.reason?.trim()) throw new BadRequestException('Vui lòng nhập lý do huỷ đơn.');
@@ -393,6 +394,9 @@ export class OrdersService {
       const orderRepo = manager.getRepository(Order);
       const order = await orderRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!order) throw new NotFoundException('Không tìm thấy đơn');
+      // Status actions can be retried when a user double-clicks or the response
+      // is lost after the database commit. Treat these transitions as idempotent.
+      if (order.status === body.status && [OrderStatus.CONFIRMED, OrderStatus.READY].includes(body.status)) return;
       if (actor === 'SYSTEM' && cancelling && order.paymentStatus === PaymentStatus.PAID) {
         throw new ConflictException('Đơn đã thanh toán và không thể tự động huỷ.');
       }
@@ -434,6 +438,7 @@ export class OrdersService {
       const previousStatus = order.status;
       order.status = body.status;
       await orderRepo.save(order);
+      statusChanged = true;
       await manager.getRepository(OrderHistoryEvent).save({
         orderId: order.id,
         eventType: OrderHistoryEventType.STATUS,
@@ -445,7 +450,7 @@ export class OrdersService {
     });
     const updatedOrder = await this.findOne(id);
     this.notifyRealtimeOrderChanged(id);
-    if ((body.status === OrderStatus.CONFIRMED || body.status === OrderStatus.READY) && this.orderConfirmationEmail) {
+    if (statusChanged && (body.status === OrderStatus.CONFIRMED || body.status === OrderStatus.READY) && this.orderConfirmationEmail) {
       try {
         const result = await this.orderConfirmationEmail.sendStatus(updatedOrder, body.status);
         if (result !== 'sent') console.warn(`Order status email skipped for ${updatedOrder.code}: ${result}`);

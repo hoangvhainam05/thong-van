@@ -38,6 +38,7 @@ function Detail() {
   const [externalError, setExternalError] = useState("");
   const [externalMessage, setExternalMessage] = useState("");
   const [externalBusy, setExternalBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState("");
   const [viewingProduct, setViewingProduct] = useState(null);
   const [productModalLoading, setProductModalLoading] = useState(false);
   const [productModalError, setProductModalError] = useState("");
@@ -59,6 +60,19 @@ function Detail() {
     } catch (error) { setExternalError(error.message); } finally { setExternalBusy(false); }
   }
   const o = state.orders.find((x) => x.id === Number(id));
+  async function updateOrderStatus(status) {
+    if (!o || statusBusy) return;
+    setStatusBusy(status);
+    try {
+      if (status === "READY") await actions.markReady([o.id]);
+      else await actions.confirmOrders([o.id]);
+      // Always resync after a status action so stale screens reflect the server,
+      // including when the server rejected a conflicting transition.
+      await actions.loadOrder(o.id);
+    } finally {
+      setStatusBusy("");
+    }
+  }
   async function openProductDetails(item) {
     setProductModalError("");
     const cached = state.products.find((product) => String(product.id) === String(item.productId));
@@ -150,9 +164,9 @@ function Detail() {
         <Can perm="order.confirm">
           {["PENDING", "CONFIRMED", "READY"].includes(o.status) && !o.routeId && <button className="btn secondary" onClick={() => { setEditError(""); setEditDetails({ customerName: o.recipientName || o.customerName, phone: o.recipientPhone || o.phone, address: o.address, deliveryDate: o.deliveryDate, start: o.window.start, end: o.window.end, note: o.note || "" }); }}>Sửa thông tin đơn</button>}
           {o.status !== "CANCELLED" && o.payment.method === "BANK" && o.payment.status === "PENDING" && <button className="btn go" onClick={() => actions.markOrderPaid(o.id)}>Xác nhận đã nhận tiền</button>}
-          {canConfirmOrder && <button className="btn" onClick={() => actions.confirmOrders([o.id])}>Xác nhận đơn</button>}
+          {canConfirmOrder && <button className="btn" disabled={Boolean(statusBusy)} aria-busy={statusBusy === "CONFIRMED"} onClick={() => updateOrderStatus("CONFIRMED")}>{statusBusy === "CONFIRMED" ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden="true" /> Đang xử lý…</> : "Xác nhận đơn"}</button>}
           {o.status === "PENDING" && o.deliveryRegion === "OUTSIDE" && o.externalShippingStatus !== "APPROVED" && <span className="small muted">Đang chờ khách xác nhận phí vận chuyển</span>}
-          {o.status === "CONFIRMED" && <button className="btn" onClick={() => actions.markReady([o.id])}>Đã chuẩn bị hàng</button>}
+          {o.status === "CONFIRMED" && <button className="btn" disabled={Boolean(statusBusy)} aria-busy={statusBusy === "READY"} onClick={() => updateOrderStatus("READY")}>{statusBusy === "READY" ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden="true" /> Đang xử lý…</> : "Đã chuẩn bị hàng"}</button>}
           {["PENDING", "CONFIRMED"].includes(o.status) && <button className="btn secondary" onClick={() => setInfoRequest("")}>Yêu cầu bổ sung</button>}
         </Can>
         <Can perm="order.cancel">
