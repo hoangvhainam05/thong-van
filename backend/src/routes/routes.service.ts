@@ -462,7 +462,7 @@ export class RoutesService {
       await repo.save(route);
       return this.toOut((await repo.findOne({ where: { id }, relations: ROUTE_RELATIONS }))!);
     });
-    await this.sendStatusEmails((lockedRoute.stops || []).map((stop) => stop.orderId), 'SCHEDULED');
+    await this.sendStatusEmails((lockedRoute.stops || []).map((stop) => stop.order_id), 'SCHEDULED');
     return lockedRoute;
   }
 
