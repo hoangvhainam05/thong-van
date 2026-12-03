@@ -88,14 +88,21 @@ export default function SupportChat() {
     wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
     let disposed = false;
     let reconnectTimer;
+    let reconnectDelay = 1500;
     let activeSocket = null;
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      reconnectTimer = setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    };
     const connect = () => {
       if (disposed) return;
       let socket;
       try { socket = new WebSocket(wsUrl.toString(), ["thongvan-chat", `bearer.${token}`]); }
-      catch { reconnectTimer = setTimeout(connect, 1500); return; }
+      catch { scheduleReconnect(); return; }
       activeSocket = socket;
       socketRef.current = socket;
+      socket.addEventListener("open", () => { reconnectDelay = 1500; });
       socket.addEventListener("message", (event) => {
       try {
         const payload = JSON.parse(event.data);
@@ -117,7 +124,7 @@ export default function SupportChat() {
       });
       socket.addEventListener("close", () => {
         if (socketRef.current === socket) socketRef.current = null;
-        if (!disposed) reconnectTimer = setTimeout(connect, 1500);
+        scheduleReconnect();
       });
       socket.addEventListener("error", () => socket.close());
     };
@@ -130,7 +137,9 @@ export default function SupportChat() {
     let live = true;
     const refresh = () => api("/api/chat/messages", { token: loadToken() }).then((items) => { if (live) { const next = (items || []).filter((item) => !deletedMessageIdsRef.current.has(String(item.id))); setMessages((current) => sameMessages(current, next) ? current : next); setUnreadCount(0); } }).catch((e) => { if (live) setError(e.message); });
     refresh();
-    const interval = setInterval(refresh, 1500);
+    const interval = setInterval(() => {
+      if (socketRef.current?.readyState !== WebSocket.OPEN) refresh();
+    }, 15000);
     return () => { live = false; clearInterval(interval); };
   }, [open, user?.id, isStaff]);
 

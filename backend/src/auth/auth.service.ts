@@ -22,12 +22,7 @@ async function verify(password: string, stored: string) {
 export interface Principal { id: number; name: string; email: string | null; phone: string | null; role: string; customerId: number | null; driverId: number | null; permissions: string[] }
 @Injectable()
 export class AuthService {
-  private cleanupTimer: ReturnType<typeof setInterval>;
-  constructor(@InjectDataSource() private readonly db: DataSource) {
-    this.cleanupTimer = setInterval(() => { void this.db.query('DELETE FROM auth_otp WHERE expires_at<=NOW()').catch(() => {}); }, 30_000);
-    this.cleanupTimer.unref();
-  }
-  onModuleDestroy() { clearInterval(this.cleanupTimer); }
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
   async requestOtp(rawEmail: string, purpose: string) {
     const email = rawEmail.trim().toLowerCase();
     const [user] = await this.db.query('SELECT id,active FROM `user` WHERE email=?', [email]);

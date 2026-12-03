@@ -90,14 +90,21 @@ function Frame({ children }) {
     if (!token) return;
     let disposed = false;
     let reconnectTimer;
+    let reconnectDelay = 1500;
     let activeSocket = null;
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      reconnectTimer = setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    };
     const connect = () => {
       if (disposed) return;
       const socketUrl = new URL(resolveUrl("/api/chat/socket"), window.location.href);
       socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
       try { activeSocket = new WebSocket(socketUrl.toString(), ["thongvan-chat", `bearer.${token}`]); }
-      catch { reconnectTimer = setTimeout(connect, 1500); return; }
+      catch { scheduleReconnect(); return; }
       const socket = activeSocket;
+      socket.addEventListener("open", () => { reconnectDelay = 1500; });
       socket.addEventListener("message", (event) => {
         try {
           const payload = JSON.parse(event.data);
@@ -105,7 +112,7 @@ function Frame({ children }) {
           if (payload.type === "orders_subscribed" || payload.type === "orders_changed") actions.loadOrders();
         } catch {}
       });
-      socket.addEventListener("close", () => { if (!disposed) reconnectTimer = setTimeout(connect, 1500); });
+      socket.addEventListener("close", scheduleReconnect);
       socket.addEventListener("error", () => socket.close());
     };
     connect();

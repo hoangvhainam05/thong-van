@@ -48,25 +48,34 @@ export default function StaffMessagesPage() {
   useEffect(() => {
     if (!selected) return;
     loadMessages(selected.customerId);
-    const refreshInterval = setInterval(() => loadMessages(selected.customerId, false), 1500);
+    const refreshInterval = setInterval(() => {
+      if (socketRef.current?.readyState !== WebSocket.OPEN) loadMessages(selected.customerId, false);
+    }, 15000);
     const socketUrl = new URL(resolveUrl("/api/chat/socket"), window.location.href);
     socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
     let disposed = false;
     let reconnectTimer;
+    let reconnectDelay = 1500;
     let activeSocket = null;
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      reconnectTimer = setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    };
     const connect = () => {
       if (disposed) return;
       let socket;
       try { socket = new WebSocket(socketUrl.toString(), ["thongvan-chat", `bearer.${token}`]); }
-      catch { reconnectTimer = setTimeout(connect, 1500); return; }
+      catch { scheduleReconnect(); return; }
       activeSocket = socket;
       socketRef.current = socket;
+      socket.addEventListener("open", () => { reconnectDelay = 1500; });
       socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "subscribe", customerId: selected.customerId })));
       socket.addEventListener("message", (event) => {
         try { const payload = JSON.parse(event.data); if (payload.type === "message") { if (!deletedMessageIdsRef.current.has(String(payload.message.id))) setMessages((current) => current.some((item) => String(item.id) === String(payload.message.id)) ? current : [...current, payload.message]); if (payload.message.senderRole === "CUSTOMER") api("/api/chat/read", { method: "POST", token, body: { customerId: selected.customerId } }).then(loadThreads); else loadThreads(); } if (payload.type === "message_updated") setMessages((current) => current.map((item) => String(item.id) === String(payload.message.id) ? payload.message : item)); if (payload.type === "message_deleted") { deletedMessageIdsRef.current.add(String(payload.id)); setMessages((current) => current.filter((item) => String(item.id) !== String(payload.id))); } if (payload.type === "subscribed") loadMessages(payload.customerId); if (payload.type === "error") setError(payload.message); }
         catch {}
       });
-      socket.addEventListener("close", () => { if (socketRef.current === socket) socketRef.current = null; if (!disposed) reconnectTimer = setTimeout(connect, 1500); });
+      socket.addEventListener("close", () => { if (socketRef.current === socket) socketRef.current = null; scheduleReconnect(); });
       socket.addEventListener("error", () => socket.close());
     };
     connect();

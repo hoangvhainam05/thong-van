@@ -168,7 +168,9 @@ function solveHeuristic(problem: Problem, weightKm: number, weightTime: number):
     }
     if (best) routes[best.id] = best.route; else pending.push(node);
   }
-  const deadline = Date.now() + 20000;
+  // Keep local-search CPU bounded per serverless request. The greedy routes
+  // above are already feasible; this pass only improves their cost.
+  const deadline = Date.now() + 2000;
   let improved = true;
   while (improved && Date.now() < deadline) {
     improved = false;
